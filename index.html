@@ -9941,7 +9941,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>151120261726</strong></span>
+                                    <span>versão <strong>281120261120</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -11646,6 +11646,14 @@ body.dark-mode,
                             <option value="active">Ativo</option>
                             <option value="inactive">Inativo</option>
                         </select>
+                    </div>
+                    <div class="form-group" id="userMfaBox" style="display:none;border-top:1px solid #eee;padding-top:12px;margin-top:6px;">
+                        <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <span><i class="fas fa-shield-alt" style="margin-right:6px;color:var(--primary);"></i>Verificação em duas etapas</span>
+                            <span id="userMfaPill" style="font-size:.72rem;font-weight:700;padding:2px 10px;border-radius:99px;background:#fff3e0;color:#e55a00;">Desativada</span>
+                        </label>
+                        <small id="userMfaInfo" style="color:var(--gray);display:block;margin:4px 0 8px;">Use o Microsoft Authenticator para gerar um código ao entrar.</small>
+                        <div id="userMfaBtns" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
                     </div>
                 </form>
             </div>
@@ -29027,6 +29035,7 @@ ${container.innerHTML}
                 document.getElementById('userConfirmPassword').required = true;
                 document.getElementById('userStoreBarueri').checked = true;
                 document.getElementById('userStoreCaucaia').checked = false;
+                try { Usuarios.mfaRender(null); } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
             },
 
@@ -29107,6 +29116,7 @@ ${container.innerHTML}
                 document.getElementById('userConfirmPassword').required = false;
                 document.getElementById('userPassword').value = '';
                 document.getElementById('userConfirmPassword').value = '';
+                try { Usuarios.mfaRender(user); } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
             },
 
@@ -38029,6 +38039,214 @@ window.ImportadorReceituario = ImportadorReceituario;
 // ==================== /VISION ====================
 
 
+// ==================== VERIFICAÇÃO EM DUAS ETAPAS (TOTP) ====================
+// Compatível com Microsoft Authenticator (e Google Authenticator, Authy etc.).
+// Padrão RFC 6238: HMAC-SHA1, 6 dígitos, passo de 30 s. Sem biblioteca externa.
+// Só é exigida de quem ativou (hoje: administrador). Os demais usuários não mudam.
+// O segredo e os códigos de recuperação (guardados só como hash) ficam no próprio
+// cadastro do usuário, então sincronizam entre aparelhos junto com os usuários.
+const TwoFA = {
+    _B32: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',
+    _inp: 'width:100%;box-sizing:border-box;text-align:center;font-size:1.5rem;letter-spacing:.35em;padding:10px;border:1.5px solid #ccc;border-radius:10px;outline:none;',
+    _btn: 'width:100%;margin-top:6px;padding:11px;border:none;border-radius:10px;background:var(--primary,#ff6b00);color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;',
+    _btn2: 'width:100%;margin-top:8px;padding:10px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#444;font-weight:600;font-size:.9rem;cursor:pointer;',
+
+    _b32enc(bytes) {
+        let bits = 0, val = 0, out = '';
+        for (const b of bytes) {
+            val = (val << 8) | b; bits += 8;
+            while (bits >= 5) { out += this._B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+        }
+        if (bits > 0) out += this._B32[(val << (5 - bits)) & 31];
+        return out;
+    },
+    _b32dec(s) {
+        s = String(s).replace(/[\s=-]/g, '').toUpperCase();
+        let bits = 0, val = 0; const out = [];
+        for (const c of s) {
+            const i = this._B32.indexOf(c); if (i < 0) continue;
+            val = (val << 5) | i; bits += 5;
+            if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+        }
+        return new Uint8Array(out);
+    },
+    newSecret() { return this._b32enc(crypto.getRandomValues(new Uint8Array(20))); },
+    async _code(secret, counter) {
+        const key = await crypto.subtle.importKey('raw', this._b32dec(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+        const buf = new ArrayBuffer(8); const dv = new DataView(buf);
+        dv.setUint32(0, Math.floor(counter / 4294967296)); dv.setUint32(4, counter >>> 0);
+        const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
+        const o = h[19] & 15;
+        const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+        return String(n % 1000000).padStart(6, '0');
+    },
+    // Aceita o passo atual e um para cada lado (tolera pequena diferença de relógio)
+    async verify(secret, input) {
+        const v = String(input || '').replace(/\D/g, '');
+        if (v.length !== 6 || !secret) return false;
+        const c = Math.floor(Date.now() / 30000);
+        for (let d = -1; d <= 1; d++) { if (await this._code(secret, c + d) === v) return true; }
+        return false;
+    },
+    uri(username, secret) {
+        const issuer = (typeof state !== 'undefined' && state.company && state.company.name) ? state.company.name : 'OticaMegaVision';
+        return 'otpauth://totp/' + encodeURIComponent(issuer) + ':' + encodeURIComponent(username) +
+            '?secret=' + secret + '&issuer=' + encodeURIComponent(issuer) + '&algorithm=SHA1&digits=6&period=30';
+    },
+    qrSvg(text) {
+        try {
+            if (typeof window.qrcode !== 'function') return '';
+            // A versão embutida não aceita tamanho automático (0): tenta do menor para o maior,
+            // igual ao QR do Pix.
+            for (let t = 1; t <= 40; t++) {
+                try {
+                    const qr = window.qrcode(t, 'M'); qr.addData(text); qr.make();
+                    return qr.createSvgTag(4, 4);
+                } catch (e) { /* não coube: tenta o próximo tamanho */ }
+            }
+            return '';
+        } catch (e) { return ''; }
+    },
+    newRecoveryCodes(n) {
+        const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const out = [];
+        while (out.length < (n || 8)) {
+            const b = crypto.getRandomValues(new Uint8Array(8)); let s = '';
+            for (const x of b) s += A[x % A.length];
+            out.push(s.slice(0, 4) + '-' + s.slice(4));
+        }
+        return out;
+    },
+    _norm(c) { return String(c || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(); },
+    hashRecovery(code) { return AuthSystem._hash('rec:' + this._norm(code)); },
+
+    _dlg(html) {
+        const ov = document.createElement('div');
+        ov.className = 'twofa-ov';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;';
+        ov.innerHTML = '<div style="background:#fff;color:#222;border-radius:14px;max-width:380px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.35);max-height:100%;overflow:auto;">' + html + '</div>';
+        document.body.appendChild(ov);
+        return ov;
+    },
+
+    // ── Pede a senha do usuário (para desativar / gerar novos códigos) ──
+    askPassword(title, msg) {
+        return new Promise(resolve => {
+            const ov = this._dlg(
+                '<h3 style="margin:0 0 6px;font-size:1.05rem;">' + title + '</h3>' +
+                '<p style="font-size:.85rem;color:#666;margin:0 0 10px;">' + msg + '</p>' +
+                '<input id="tfaPw" type="password" autocomplete="current-password" style="' + this._inp.replace('letter-spacing:.35em;', '') + 'font-size:1rem;">' +
+                '<button id="tfaPwOk" style="' + this._btn + 'margin-top:12px;">Confirmar</button>' +
+                '<button id="tfaPwNo" style="' + this._btn2 + '">Cancelar</button>');
+            const inp = ov.querySelector('#tfaPw');
+            const done = v => { ov.remove(); resolve(v); };
+            ov.querySelector('#tfaPwOk').onclick = () => done(inp.value || null);
+            ov.querySelector('#tfaPwNo').onclick = () => done(null);
+            inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(inp.value || null); });
+            setTimeout(() => inp.focus(), 50);
+        });
+    },
+
+    // ── Mostra os códigos de recuperação (uma única vez) ──
+    showCodes(codes) {
+        return new Promise(resolve => {
+            const grid = codes.map(c => '<span style="background:#f3f3f3;border-radius:6px;padding:6px 4px;text-align:center;font-family:monospace;font-size:.85rem;">' + c + '</span>').join('');
+            const ov = this._dlg(
+                '<div style="text-align:center;font-size:1.6rem;color:#2e7d32;"><i class="fas fa-check-circle"></i></div>' +
+                '<h3 style="margin:6px 0 4px;font-size:1.05rem;text-align:center;">Autenticador ativado</h3>' +
+                '<p style="font-size:.85rem;color:#666;margin:0 0 10px;">Guarde estes códigos de recuperação em lugar seguro. Cada um vale uma vez e <b>não serão mostrados de novo</b>. Eles entram no lugar do código do celular se você o perder.</p>' +
+                '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">' + grid + '</div>' +
+                '<button id="tfaCopy" style="' + this._btn2 + '"><i class="fas fa-copy"></i> Copiar códigos</button>' +
+                '<button id="tfaDone" style="' + this._btn + 'margin-top:8px;">Já guardei os códigos</button>');
+            ov.querySelector('#tfaCopy').onclick = async () => {
+                try { await navigator.clipboard.writeText(codes.join('\n')); Toast.show('Códigos copiados', 'success'); }
+                catch (e) { Toast.show('Não foi possível copiar. Anote os códigos manualmente.', 'warning'); }
+            };
+            ov.querySelector('#tfaDone').onclick = () => { ov.remove(); resolve(); };
+        });
+    },
+
+    // ── 2ª etapa do login: pede o código do autenticador (ou de recuperação) ──
+    askLogin(user, users) {
+        return new Promise(resolve => {
+            const ov = this._dlg(
+                '<div style="text-align:center">' +
+                '<div style="font-size:1.6rem;color:var(--primary,#ff6b00);"><i class="fas fa-shield-alt"></i></div>' +
+                '<h3 style="margin:6px 0 4px;font-size:1.05rem;">Verificação em duas etapas</h3>' +
+                '<p id="tfaHelp" style="font-size:.85rem;color:#666;margin:0 0 12px;">Abra o Microsoft Authenticator e digite o código de 6 dígitos.</p>' +
+                '<input id="tfaInp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" style="' + this._inp + '">' +
+                '<div id="tfaErr" style="color:#c62828;font-size:.8rem;min-height:1.1em;margin:6px 0;"></div>' +
+                '<button id="tfaOk" style="' + this._btn + '">Entrar</button>' +
+                '<button id="tfaNo" style="' + this._btn2 + '">Cancelar</button>' +
+                '<a id="tfaRec" href="#" style="display:block;margin-top:12px;font-size:.8rem;color:#1565c0;">Perdi o celular, usar código de recuperação</a>' +
+                '</div>');
+            const inp = ov.querySelector('#tfaInp'), errEl = ov.querySelector('#tfaErr');
+            const okBtn = ov.querySelector('#tfaOk'), help = ov.querySelector('#tfaHelp'), recLink = ov.querySelector('#tfaRec');
+            let rec = false, busy = false;
+            const err = m => { errEl.textContent = m || ''; };
+            const close = v => { ov.remove(); resolve(v); };
+
+            recLink.onclick = e => {
+                e.preventDefault(); rec = !rec; inp.value = ''; err('');
+                if (rec) {
+                    inp.removeAttribute('inputmode'); inp.maxLength = 9; inp.placeholder = 'XXXX-XXXX';
+                    inp.style.letterSpacing = '.1em'; inp.style.fontSize = '1.2rem';
+                    help.textContent = 'Digite um dos códigos de recuperação que você guardou.';
+                    recLink.textContent = 'Voltar para o código do autenticador';
+                } else {
+                    inp.setAttribute('inputmode', 'numeric'); inp.maxLength = 7; inp.placeholder = '000000';
+                    inp.style.letterSpacing = '.35em'; inp.style.fontSize = '1.5rem';
+                    help.textContent = 'Abra o Microsoft Authenticator e digite o código de 6 dígitos.';
+                    recLink.textContent = 'Perdi o celular, usar código de recuperação';
+                }
+                inp.focus();
+            };
+
+            const submit = async () => {
+                if (busy) return;
+                const lockUntil = Number(sessionStorage.getItem('optic_2fa_lock')) || 0;
+                if (Date.now() < lockUntil) { err('Muitas tentativas. Aguarde ' + Math.ceil((lockUntil - Date.now()) / 1000) + ' s.'); return; }
+                const v = inp.value.trim();
+                if (!v) { err('Digite o código.'); return; }
+                busy = true; okBtn.disabled = true;
+                let ok = false, usedRec = false;
+                try {
+                    if (!rec) {
+                        ok = await this.verify(user.totp.secret, v);
+                    } else {
+                        const h = await this.hashRecovery(v);
+                        const list = Array.isArray(user.totp.recovery) ? user.totp.recovery : [];
+                        const i = list.indexOf(h);
+                        if (i >= 0) { list.splice(i, 1); user.totp.recovery = list; user._updatedAt = new Date().toISOString(); ok = true; usedRec = true; }
+                    }
+                } catch (e) { err('Não foi possível verificar o código.'); busy = false; okBtn.disabled = false; return; }
+                if (ok) {
+                    sessionStorage.removeItem('optic_2fa_fails');
+                    close(true);
+                    if (usedRec) { try { Toast.show('Código de recuperação usado. Restam ' + user.totp.recovery.length + '.', 'warning'); } catch (e) {} }
+                } else {
+                    const fails = (Number(sessionStorage.getItem('optic_2fa_fails')) || 0) + 1;
+                    if (fails >= 5) {
+                        sessionStorage.setItem('optic_2fa_lock', String(Date.now() + 60000));
+                        sessionStorage.removeItem('optic_2fa_fails');
+                        err('Muitas tentativas. Aguarde 60 s.');
+                    } else {
+                        sessionStorage.setItem('optic_2fa_fails', String(fails));
+                        err(rec ? 'Código de recuperação inválido.' : 'Código incorreto. Confira o horário do celular.');
+                    }
+                    inp.value = ''; busy = false; okBtn.disabled = false; inp.focus();
+                }
+            };
+            okBtn.onclick = submit;
+            ov.querySelector('#tfaNo').onclick = () => close(false);
+            inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+            inp.addEventListener('input', () => { if (!rec && inp.value.replace(/\D/g, '').length === 6) submit(); });
+            setTimeout(() => inp.focus(), 80);
+        });
+    }
+};
+window.TwoFA = TwoFA;
+// ==================== /VERIFICAÇÃO EM DUAS ETAPAS ====================
+
 // ==================== AUTH SYSTEM ====================
 const AuthSystem = {
     _SESSION_KEY: 'optic_session',
@@ -38272,6 +38490,13 @@ const AuthSystem = {
                 return;
             }
 
+            // ── 2ª etapa (Microsoft Authenticator / TOTP) — só para quem ativou ──
+            if (user.totp && user.totp.enabled && user.totp.secret) {
+                let okTotp = false;
+                try { okTotp = await TwoFA.askLogin(user, users); } catch(_t) { console.error('[2FA]', _t); okTotp = false; }
+                if (!okTotp) { this._showError('Verificação em duas etapas não concluída.'); return; }
+            }
+
             // Login OK — define sessão
             this._setSession({ username: user.username, fullName: user.fullName, profile: user.profile, stores: user.stores });
 
@@ -38462,6 +38687,138 @@ const AuthSystem = {
     }
 };
 window.AuthSystem = AuthSystem;
+
+// ── Tela Configurações → Usuários: ativar/desativar autenticador (só perfil admin) ──
+try {
+    if (typeof Usuarios !== 'undefined') {
+        Object.assign(Usuarios, {
+            _mfaUser: null,
+
+            mfaRender(user) {
+                const box = document.getElementById('userMfaBox');
+                if (!box) return;
+                if (!user || user.profile !== 'admin') { box.style.display = 'none'; this._mfaUser = null; return; }
+                this._mfaUser = user.username;
+                box.style.display = '';
+                const on = !!(user.totp && user.totp.enabled);
+                const pill = document.getElementById('userMfaPill');
+                const info = document.getElementById('userMfaInfo');
+                const btns = document.getElementById('userMfaBtns');
+                if (pill) {
+                    pill.textContent = on ? 'Ativada' : 'Desativada';
+                    pill.style.background = on ? '#e8f5e9' : '#fff3e0';
+                    pill.style.color = on ? '#2e7d32' : '#e55a00';
+                }
+                if (info) {
+                    info.textContent = on
+                        ? 'Ao entrar, será pedido o código do Microsoft Authenticator. Códigos de recuperação restantes: ' + ((user.totp.recovery || []).length) + '.'
+                        : 'Use o Microsoft Authenticator para gerar um código ao entrar.';
+                }
+                if (btns) {
+                    btns.innerHTML = on
+                        ? '<button type="button" class="btn btn-secondary" onclick="Usuarios.mfaNewCodes()"><i class="fas fa-key"></i> Novos códigos de recuperação</button>' +
+                          '<button type="button" class="btn btn-secondary" style="color:#c62828;" onclick="Usuarios.mfaDisable()"><i class="fas fa-times-circle"></i> Desativar</button>'
+                        : '<button type="button" class="btn btn-primary" onclick="Usuarios.mfaStart()"><i class="fas fa-shield-alt"></i> Ativar autenticador</button>';
+                }
+            },
+
+            async _mfaUserRecord() {
+                const users = await AuthSystem._loadUsers() || [];
+                const idx = users.findIndex(u => u.username === this._mfaUser);
+                return { users, idx };
+            },
+
+            async mfaStart() {
+                const username = this._mfaUser;
+                if (!username) return;
+                if (!(window.crypto && crypto.subtle)) { Toast.show('Este navegador não permite a verificação em duas etapas (precisa de conexão segura).', 'warning'); return; }
+                const secret = TwoFA.newSecret();
+                const svg = TwoFA.qrSvg(TwoFA.uri(username, secret));
+                const spaced = secret.match(/.{1,4}/g).join(' ');
+                const ov = TwoFA._dlg(
+                    '<h3 style="margin:0 0 6px;font-size:1.05rem;">Ativar autenticador</h3>' +
+                    '<p style="font-size:.85rem;color:#666;margin:0 0 8px;">No Microsoft Authenticator: <b>Adicionar conta</b>, depois <b>Outra conta</b>, e escaneie o QR code.</p>' +
+                    (svg ? '<div style="background:#fff;border:1px solid #ddd;border-radius:10px;padding:6px;width:max-content;max-width:100%;margin:0 auto;display:flex;">' + svg + '</div>'
+                         : '<p style="font-size:.8rem;color:#c62828;">QR code indisponível. Use a chave abaixo.</p>') +
+                    '<p style="font-size:.78rem;color:#777;text-align:center;margin:8px 0 2px;">Sem câmera? Digite a chave no app:</p>' +
+                    '<p style="font-family:monospace;font-size:.9rem;text-align:center;margin:0 0 10px;word-break:break-all;user-select:all;">' + spaced + '</p>' +
+                    '<p style="font-size:.85rem;color:#444;margin:0 0 6px;">Digite o código de 6 dígitos que o app mostra para confirmar:</p>' +
+                    '<input id="tfaSetupInp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" style="' + TwoFA._inp + '">' +
+                    '<div id="tfaSetupErr" style="color:#c62828;font-size:.8rem;min-height:1.1em;margin:6px 0;"></div>' +
+                    '<button id="tfaSetupOk" style="' + TwoFA._btn + '">Confirmar e ativar</button>' +
+                    '<button id="tfaSetupNo" style="' + TwoFA._btn2 + '">Cancelar</button>');
+                const inp = ov.querySelector('#tfaSetupInp'), errEl = ov.querySelector('#tfaSetupErr'), okBtn = ov.querySelector('#tfaSetupOk');
+                let busy = false;
+                const confirmar = async () => {
+                    if (busy) return;
+                    const v = inp.value.trim();
+                    if (!v) { errEl.textContent = 'Digite o código.'; return; }
+                    busy = true; okBtn.disabled = true;
+                    try {
+                        const ok = await TwoFA.verify(secret, v);
+                        if (!ok) { errEl.textContent = 'Código incorreto. Confira o horário do celular e tente de novo.'; inp.value = ''; return; }
+                        const codes = TwoFA.newRecoveryCodes(8);
+                        const hashes = await Promise.all(codes.map(c => TwoFA.hashRecovery(c)));
+                        const { users, idx } = await this._mfaUserRecord();
+                        if (idx < 0) { errEl.textContent = 'Usuário não encontrado.'; return; }
+                        const iso = new Date().toISOString();
+                        users[idx].totp = { enabled: true, secret, recovery: hashes, enabledAt: iso };
+                        users[idx]._updatedAt = iso;
+                        await AuthSystem._saveUsers(users);
+                        try { if (window.CloudSync) CloudSync.autoSync(); } catch (_e) {}
+                        ov.remove();
+                        this.mfaRender(users[idx]);
+                        this.renderTable();
+                        await TwoFA.showCodes(codes);
+                    } catch (e) {
+                        errEl.textContent = 'Não foi possível ativar. Tente de novo.';
+                        console.error('[2FA] ativar:', e);
+                    } finally { busy = false; if (okBtn.isConnected) okBtn.disabled = false; }
+                };
+                okBtn.onclick = confirmar;
+                ov.querySelector('#tfaSetupNo').onclick = () => ov.remove();
+                inp.addEventListener('keydown', e => { if (e.key === 'Enter') confirmar(); });
+                setTimeout(() => inp.focus(), 80);
+            },
+
+            async _mfaPasswordOk(title, msg) {
+                const pw = await TwoFA.askPassword(title, msg);
+                if (!pw) return null;
+                const { users, idx } = await this._mfaUserRecord();
+                if (idx < 0) return null;
+                const h = await AuthSystem._hash(pw);
+                if (h !== users[idx].passwordHash) { Toast.show('Senha incorreta', 'warning'); return null; }
+                return { users, idx };
+            },
+
+            async mfaDisable() {
+                const r = await this._mfaPasswordOk('Desativar autenticador', 'Digite a senha deste usuário para confirmar.');
+                if (!r) return;
+                delete r.users[r.idx].totp;
+                r.users[r.idx]._updatedAt = new Date().toISOString();
+                await AuthSystem._saveUsers(r.users);
+                try { if (window.CloudSync) CloudSync.autoSync(); } catch (_e) {}
+                this.mfaRender(r.users[r.idx]);
+                this.renderTable();
+                Toast.show('Autenticador desativado', 'success');
+            },
+
+            async mfaNewCodes() {
+                const r = await this._mfaPasswordOk('Novos códigos de recuperação', 'Os códigos antigos deixam de valer. Digite a senha deste usuário para confirmar.');
+                if (!r) return;
+                const u = r.users[r.idx];
+                if (!u.totp || !u.totp.enabled) return;
+                const codes = TwoFA.newRecoveryCodes(8);
+                u.totp.recovery = await Promise.all(codes.map(c => TwoFA.hashRecovery(c)));
+                u._updatedAt = new Date().toISOString();
+                await AuthSystem._saveUsers(r.users);
+                try { if (window.CloudSync) CloudSync.autoSync(); } catch (_e) {}
+                this.mfaRender(u);
+                await TwoFA.showCodes(codes);
+            }
+        });
+    }
+} catch (e) { console.error('[2FA] falha ao registrar métodos de Usuários:', e); }
 // ==================== /AUTH SYSTEM ====================
 
 // ==================== STORE MANAGER ====================
