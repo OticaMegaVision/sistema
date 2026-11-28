@@ -9941,7 +9941,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>281120261120</strong></span>
+                                    <span>versão <strong>281120261138</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -11594,6 +11594,18 @@ body.dark-mode,
         </div>
     </div>
 
+<style id="accessCss">
+body.vr-ro [onclick*=".save("], body.vr-ro [onclick*=".delete("], body.vr-ro [onclick*="showAddModal"], body.vr-ro [onclick*="darBaixa"],
+body.vr-ro [onclick*="excluir"], body.vr-ro [onclick*="editar"], body.vr-ro [onclick*=".finalize("], body.vr-ro [onclick*=".removeAll("],
+body.vr-ro [onclick*="importFrom"], body.vr-ro [onclick*="importBackup"], body.vr-ro [onclick*="salvar"], body.vr-ro .btn-edit, body.vr-ro .btn-delete { display:none !important; }
+body.vr-ro .menu-item[data-section="config"],
+body.vr-hv .menu-item[data-section="dashboard"], body.vr-hv .menu-item[data-section="expenses"], body.vr-hv .menu-item[data-section="reports"],
+body.vr-hv #visionFab, body.vr-hv #visionPanel { display:none !important; }
+body.vr-hv input[id*="rice" i], body.vr-hv input[id*="preco" i], body.vr-hv input[id*="cost" i], body.vr-hv input[id*="custo" i],
+body.vr-hv input[id*="valor" i], body.vr-hv input[id*="total" i], body.vr-hv input[id*="entrada" i], body.vr-hv input[id*="retirada" i],
+body.vr-hv input[id*="desconto" i], body.vr-hv input[id*="saldo" i], body.vr-hv input[id*="markup" i], body.vr-hv input[id*="juros" i],
+body.vr-hv input[id*="multa" i], body.vr-hv input[id*="margem" i] { filter: blur(6px); user-select:none; pointer-events:none; }
+</style>
     <div class="modal" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
         <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
@@ -11632,7 +11644,7 @@ body.dark-mode,
                     </div>
                     <div class="form-group">
                         <label for="userProfile">Perfil de Acesso</label>
-                        <select id="userProfile" class="form-control">
+                        <select id="userProfile" class="form-control" onchange="Usuarios._syncHideBox()">
                             <option value="admin">Administrador</option>
                             <option value="manager">Gerente</option>
                             <option value="seller">Vendedor</option>
@@ -11646,6 +11658,12 @@ body.dark-mode,
                             <option value="active">Ativo</option>
                             <option value="inactive">Inativo</option>
                         </select>
+                    </div>
+                    <div class="form-group">
+                        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+                            <input type="checkbox" id="userHideValues"> Ocultar valores financeiros (R$)
+                        </label>
+                        <small style="color:var(--gray);">Esconde valores, Dashboard, Despesas e Relatórios e bloqueia impressões. No perfil "Apenas Visualização" já vem marcado.</small>
                     </div>
                     <div class="form-group" id="userMfaBox" style="display:none;border-top:1px solid #eee;padding-top:12px;margin-top:6px;">
                         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -19239,6 +19257,7 @@ body.dark-mode,
             },
 
             formatCurrency(value) {
+                if (window.Access && Access.hideValues()) return 'R$ ••••';
                 const v = parseFloat(value);
                 return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(isNaN(v) ? 0 : v);
             },
@@ -19906,6 +19925,7 @@ body.dark-mode,
         // ex.: '@page { size: A4; margin: 0; }' ou '@page { size: 80mm auto; margin: 0; }'
         // ═══════════════════════════════════════════════════════════════════
         function _imprimirDocumento(htmlConteudo, tituloDocumento, pageCss) {
+            if (window.Access && Access.hideValues()) { try { Toast.show('Impressão indisponível para o seu perfil.', 'warning'); } catch(_a) {} return; }
             pageCss = pageCss || '@page { size: A4; margin: 0; }';
             const antigo = document.getElementById('_osPrintFrame');
             if (antigo) antigo.remove();
@@ -21244,6 +21264,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 document.querySelectorAll('.menu-item').forEach(item => {
                     item.addEventListener('click', () => {
                         const section = item.dataset.section;
+                        if (window.Access && Access.sectionBlocked(section)) { try { Toast.show('Seção indisponível para o seu perfil.', 'warning'); } catch(_a) {} return; }
 
                         // Atualiza badge de loja no subtítulo
                         if (window.StoreManager) StoreManager._updateUI();
@@ -29035,7 +29056,7 @@ ${container.innerHTML}
                 document.getElementById('userConfirmPassword').required = true;
                 document.getElementById('userStoreBarueri').checked = true;
                 document.getElementById('userStoreCaucaia').checked = false;
-                try { Usuarios.mfaRender(null); } catch(_m) {}
+                try { Usuarios.mfaRender(null); Usuarios._syncHideBox(true); } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
             },
 
@@ -29048,6 +29069,7 @@ ${container.innerHTML}
                 const status = document.getElementById('userStatus').value;
                 const storeBarueri = document.getElementById('userStoreBarueri').checked;
                 const storeCaucaia = document.getElementById('userStoreCaucaia').checked;
+                const hideValues = profile === 'viewer' || !!(document.getElementById('userHideValues') || {}).checked;
 
                 if (!fullName || !username) {
                     Toast.show('Preencha nome e usuário', 'warning'); return;
@@ -29083,10 +29105,10 @@ ${container.innerHTML}
 
                 if (isEdit) {
                     const idx = users.findIndex(u => u.username === username);
-                    users[idx] = { ...users[idx], fullName, profile, status, stores, _updatedAt: new Date().toISOString() };
+                    users[idx] = { ...users[idx], fullName, profile, status, stores, hideValues, _updatedAt: new Date().toISOString() };
                     if (passwordHash) users[idx].passwordHash = passwordHash;
                 } else {
-                    users.push({ username, fullName, passwordHash, stores, profile, status, lastAccess: 'Nunca', _updatedAt: new Date().toISOString() });
+                    users.push({ username, fullName, passwordHash, stores, profile, status, hideValues, lastAccess: 'Nunca', _updatedAt: new Date().toISOString() });
                 }
 
                 await AuthSystem._saveUsers(users);
@@ -29116,7 +29138,10 @@ ${container.innerHTML}
                 document.getElementById('userConfirmPassword').required = false;
                 document.getElementById('userPassword').value = '';
                 document.getElementById('userConfirmPassword').value = '';
-                try { Usuarios.mfaRender(user); } catch(_m) {}
+                try {
+                    const _hb = document.getElementById('userHideValues'); if (_hb) _hb.checked = !!user.hideValues;
+                    Usuarios.mfaRender(user); Usuarios._syncHideBox();
+                } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
             },
 
@@ -34534,6 +34559,7 @@ ${container.innerHTML}
                 return;
             }
             await App.init();
+            try { Access.apply(); Access.redirectIfNeeded(); } catch(_ac) {}
             try { if (window.TableFiltros) TableFiltros.init(); } catch(e) {}
             // ✅ Loja já resolvida por App.init()/StoreManager.init() — agora sim é
             // seguro deixar o CloudSync se conectar e puxar dados automaticamente
@@ -38039,6 +38065,162 @@ window.ImportadorReceituario = ImportadorReceituario;
 // ==================== /VISION ====================
 
 
+// ==================== CONTROLE DE ACESSO (somente leitura / ocultar valores) ====================
+// Perfil "Apenas Visualização" = somente leitura + valores ocultos.
+// A opção "Ocultar valores financeiros" do cadastro do usuário vale para qualquer perfil.
+// Só entra em ação para quem tem uma dessas restrições — os demais usuários não mudam.
+// Observação: é uma trava da TELA (os dados continuam no aparelho/nuvem), não segurança de servidor.
+const Access = {
+    _lastToast: 0,
+    _wrapped: false,
+    _obs: null,
+    _FIRST_ALLOWED: ['clients', 'sales', 'products', 'crm', 'services', 'suppliers'],
+
+    _u() { return window._authUser || null; },
+    isReadOnly() { const u = this._u(); return !!u && u.profile === 'viewer'; },
+    hideValues() { const u = this._u(); return !!u && (u.profile === 'viewer' || u.hideValues === true); },
+
+    sectionBlocked(sec) {
+        if (this.hideValues() && (sec === 'dashboard' || sec === 'expenses' || sec === 'reports')) return true;
+        if (this.isReadOnly() && sec === 'config') return true;
+        return false;
+    },
+
+    _toast(msg) {
+        try {
+            const ev = window.event;
+            if (!(ev && ev.isTrusted)) return; // só avisa quando foi um toque/clique do usuário
+            const now = Date.now();
+            if (now - this._lastToast < 1500) return;
+            this._lastToast = now;
+            if (typeof Toast !== 'undefined') Toast.show(msg, 'warning');
+        } catch (e) {}
+    },
+
+    // Troca o método por uma versão que confere a restrição antes de executar
+    _wrap(objName, methodName, test, msg) {
+        let obj;
+        try { obj = (0, eval)('typeof ' + objName + '!=="undefined"?' + objName + ':null'); } catch (e) { obj = null; }
+        if (!obj) return;
+        const orig = obj[methodName];
+        if (typeof orig !== 'function' || orig.__accessWrapped) return;
+        const self = this;
+        const w = function () {
+            if (test()) { self._toast(msg); return; }
+            return orig.apply(this, arguments);
+        };
+        w.__accessWrapped = true;
+        try { obj[methodName] = w; } catch (e) {}
+    },
+
+    _wrapByRegex(objName, re, test, msg) {
+        let obj;
+        try { obj = (0, eval)('typeof ' + objName + '!=="undefined"?' + objName + ':null'); } catch (e) { obj = null; }
+        if (!obj) return;
+        Object.keys(obj).forEach(k => { if (re.test(k)) this._wrap(objName, k, test, msg); });
+    },
+
+    _installWrappers() {
+        if (this._wrapped) return;
+        this._wrapped = true;
+        const ro = () => this.isReadOnly();
+        const hv = () => this.hideValues();
+        const MSG_RO = 'Seu perfil é somente visualização.';
+        const MSG_HV = 'Este recurso mostra valores e não está disponível para o seu perfil.';
+
+        // 1) Somente leitura: tudo que grava, exclui, importa, envia mensagem ou baixa conta
+        const RO_RE = /^(save\w*|delete\w*|remove\w*|excluir\w*|editar\w*|edit|finalize|darBaixa\w*|baixar\w*|import\w*|restore\w*|restaurar\w*|salvar\w*|concluir\w*|confirmarImportacao|cancelEdit|upload\w*|limparLoja|toggleFav|addArmacao|addLente|addServico|addTratamento|addMixedRow|enviar\w*|send\w*|miaAplicarAtualizacao|miaSalvar\w*|removeFiador|saveFiador)$/;
+        ['Clients', 'Products', 'Services', 'Suppliers', 'Expenses', 'CRM', 'Config', 'Usuarios', 'Sales',
+         'ContasManager', 'ConfigWpp', 'BackupManager', 'ImportadorMarketUP', 'ImportadorReceituario', 'WppConfirm', 'Vision']
+            .forEach(o => this._wrapByRegex(o, RO_RE, ro, MSG_RO));
+        this._wrap('App', 'importBackup', ro, MSG_RO);
+
+        // 2) Valores ocultos: documentos, exportações e o assistente (que consulta valores)
+        const HV = {
+            Sales: ['gerarPDF_Carne', 'gerarPDF_Comprovante', 'gerarPDF_ComprovanteAvista', 'gerarPDF_OS', 'gerarPDF_Promissoria',
+                    'copyPixKey', 'sendPixWhatsApp', 'enviarComprovanteWhatsApp', 'enviarConfirmacaoOS',
+                    'enviarLembreteRetiradaWhatsApp', 'enviarStatusPedidoWhatsApp', 'enviarStatusPedidoWhatsAppAtual'],
+            ContasManager: ['gerarComprovante', 'gerarComprovanteVenda', 'imprimirComprovante', 'enviarCobrancaWhatsApp'],
+            Reports: ['exportCSV', 'print'],
+            Products: ['exportToExcel'],
+            Clients: ['exportToCSV', 'exportToExcel'],
+            App: ['exportBackup'],
+            Vision: ['toggle', 'open', 'send', 'enviarCobranca']
+        };
+        Object.keys(HV).forEach(o => HV[o].forEach(m => this._wrap(o, m, hv, MSG_HV)));
+        this._wrapByRegex('BackupManager', /^(export\w*|download\w*)$/, hv, MSG_HV);
+    },
+
+    // Troca "R$ 1.234,56" por "R$ ••••" em qualquer texto que apareça na tela
+    _maskNode(root) {
+        if (!root) return;
+        const re = /R\$\s*-?\d[\d.]*(?:,\d{1,2})?/g;
+        const rep = () => 'R$ ••••';
+        if (root.nodeType === 3) {
+            if (root.nodeValue && root.nodeValue.indexOf('R$') >= 0) {
+                const nv = root.nodeValue.replace(re, rep);
+                if (nv !== root.nodeValue) root.nodeValue = nv; // só reescreve se mudou (evita laço infinito do observer)
+            }
+            return;
+        }
+        if (root.nodeType !== 1) return;
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: n => (n.nodeValue && n.nodeValue.indexOf('R$') >= 0 && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName))
+                ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+        });
+        const list = [];
+        while (w.nextNode()) list.push(w.currentNode);
+        list.forEach(n => { const nv = n.nodeValue.replace(re, rep); if (nv !== n.nodeValue) n.nodeValue = nv; });
+    },
+
+    _startMasking() {
+        if (this._obs || typeof MutationObserver === 'undefined') return;
+        this._maskNode(document.body);
+        this._obs = new MutationObserver(muts => {
+            for (const m of muts) {
+                if (m.type === 'characterData') { this._maskNode(m.target); continue; }
+                m.addedNodes.forEach(n => this._maskNode(n));
+            }
+        });
+        this._obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    },
+
+    _badge(ro, hv) {
+        let b = document.getElementById('accessBadge');
+        if (!ro && !hv) { if (b) b.remove(); return; }
+        if (!b) {
+            b = document.createElement('div');
+            b.id = 'accessBadge';
+            b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:99990;background:rgba(0,0,0,.72);color:#fff;font-size:.72rem;font-weight:700;padding:5px 12px;border-radius:99px;pointer-events:none;';
+            document.body.appendChild(b);
+        }
+        b.textContent = ro ? 'Somente visualização' : 'Valores ocultos';
+    },
+
+    // Chamado no login e ao reabrir com sessão ativa
+    apply() {
+        const ro = this.isReadOnly(), hv = this.hideValues();
+        document.body.classList.toggle('vr-ro', ro);
+        document.body.classList.toggle('vr-hv', hv);
+        this._badge(ro, hv);
+        if (ro || hv) this._installWrappers();
+        if (hv) this._startMasking();
+    },
+
+    // Se a tela inicial for uma seção bloqueada (ex.: Dashboard), vai para a primeira liberada
+    redirectIfNeeded() {
+        if (!(this.isReadOnly() || this.hideValues())) return;
+        const act = document.querySelector('.section.active');
+        if (act && !this.sectionBlocked(act.id)) return;
+        for (const s of this._FIRST_ALLOWED) {
+            const mi = document.querySelector('.menu-item[data-section="' + s + '"]');
+            if (mi) { mi.click(); return; }
+        }
+    }
+};
+window.Access = Access;
+// ==================== /CONTROLE DE ACESSO ====================
+
 // ==================== VERIFICAÇÃO EM DUAS ETAPAS (TOTP) ====================
 // Compatível com Microsoft Authenticator (e Google Authenticator, Authy etc.).
 // Padrão RFC 6238: HMAC-SHA1, 6 dígitos, passo de 30 s. Sem biblioteca externa.
@@ -38498,7 +38680,7 @@ const AuthSystem = {
             }
 
             // Login OK — define sessão
-            this._setSession({ username: user.username, fullName: user.fullName, profile: user.profile, stores: user.stores });
+            this._setSession({ username: user.username, fullName: user.fullName, profile: user.profile, stores: user.stores, hideValues: !!user.hideValues });
 
             // Atualiza último acesso
             user.lastAccess = new Date().toLocaleString('pt-BR');
@@ -38541,6 +38723,7 @@ const AuthSystem = {
             // ── Inicializa o app após login bem-sucedido ──
             try {
                 await App.init();
+                try { Access.apply(); Access.redirectIfNeeded(); } catch(_ac) {}
                 if (navigator.onLine && window.LocalFirst) {
                     try { await LocalFirst.sync('initial_load'); } catch(e) {}
                 }
@@ -38616,6 +38799,7 @@ const AuthSystem = {
 
     // ── Badge do usuário logado no header ──
     _updateUserBadge() {
+        try { Access.apply(); } catch(_ac) {}
         const session = this._getSession();
         const el = document.getElementById('headerUserBadge');
         const divider = document.getElementById('headerToolbarDivider');
@@ -38694,10 +38878,17 @@ try {
         Object.assign(Usuarios, {
             _mfaUser: null,
 
+            _syncHideBox(reset) {
+                const sel = document.getElementById('userProfile'), cb = document.getElementById('userHideValues');
+                if (!sel || !cb) return;
+                if (reset) cb.checked = false;
+                if (sel.value === 'viewer') { cb.checked = true; cb.disabled = true; } else { cb.disabled = false; }
+            },
+
             mfaRender(user) {
                 const box = document.getElementById('userMfaBox');
                 if (!box) return;
-                if (!user || user.profile !== 'admin') { box.style.display = 'none'; this._mfaUser = null; return; }
+                if (!user) { box.style.display = 'none'; this._mfaUser = null; return; }
                 this._mfaUser = user.username;
                 box.style.display = '';
                 const on = !!(user.totp && user.totp.enabled);
