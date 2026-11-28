@@ -9941,7 +9941,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>281120261138</strong></span>
+                                    <span>versão <strong>281120262045</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -38202,19 +38202,29 @@ const Access = {
         const ro = this.isReadOnly(), hv = this.hideValues();
         document.body.classList.toggle('vr-ro', ro);
         document.body.classList.toggle('vr-hv', hv);
-        this._badge(ro, hv);
+        const _oldBadge = document.getElementById('accessBadge'); if (_oldBadge) _oldBadge.remove(); // sem aviso na parte inferior
         if (ro || hv) this._installWrappers();
         if (hv) this._startMasking();
     },
 
     // Se a tela inicial for uma seção bloqueada (ex.: Dashboard), vai para a primeira liberada
-    redirectIfNeeded() {
+    redirectIfNeeded(force) {
         if (!(this.isReadOnly() || this.hideValues())) return;
         const act = document.querySelector('.section.active');
-        if (act && !this.sectionBlocked(act.id)) return;
+        const blocked = !act || this.sectionBlocked(act.id);
+        // No login (force) quem tem valores ocultos sempre começa em Vendas > Histórico;
+        // ao recarregar a página só sai da seção se ela for bloqueada.
+        if (!force && !blocked) return;
+        const goHist = () => { try { if (window.Sales && Sales.setSubTab) Sales.setSubTab('sales-historico'); } catch (e) {} };
+        const mi = document.querySelector('.menu-item[data-section="sales"]');
+        if (mi && !this.sectionBlocked('sales')) {
+            if (!act || act.id !== 'sales') mi.click();
+            setTimeout(goHist, 60);
+            return;
+        }
         for (const s of this._FIRST_ALLOWED) {
-            const mi = document.querySelector('.menu-item[data-section="' + s + '"]');
-            if (mi) { mi.click(); return; }
+            const m2 = document.querySelector('.menu-item[data-section="' + s + '"]');
+            if (m2 && !this.sectionBlocked(s)) { m2.click(); return; }
         }
     }
 };
@@ -38723,7 +38733,7 @@ const AuthSystem = {
             // ── Inicializa o app após login bem-sucedido ──
             try {
                 await App.init();
-                try { Access.apply(); Access.redirectIfNeeded(); } catch(_ac) {}
+                try { Access.apply(); Access.redirectIfNeeded(true); } catch(_ac) {}
                 if (navigator.onLine && window.LocalFirst) {
                     try { await LocalFirst.sync('initial_load'); } catch(e) {}
                 }
