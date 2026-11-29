@@ -9941,7 +9941,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>291120260952</strong></span>
+                                    <span>versão <strong>291120261148</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -11653,6 +11653,7 @@ body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
                             <option value="manager">Gerente</option>
                             <option value="seller">Vendedor</option>
                             <option value="financial">Financeiro</option>
+                            <option value="optometrist">Optometrista</option>
                             <option value="viewer">Apenas Visualização</option>
                         </select>
                     </div>
@@ -19263,7 +19264,9 @@ body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
             formatCurrency(value) {
                 if (window.Access && Access.hideValues()) return 'R$ ••••';
                 const v = parseFloat(value);
-                return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(isNaN(v) ? 0 : v);
+                // Formatador criado uma única vez (antes era recriado a cada chamada — gargalo no histórico)
+                if (!window._brlFmt) window._brlFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+                return window._brlFmt.format(isNaN(v) ? 0 : v);
             },
 
             formatDate(dateString) {
@@ -29168,6 +29171,11 @@ ${container.innerHTML}
                 });
             },
 
+            profileLabel(profile) {
+                const labels = { admin: 'Administrador', manager: 'Gerente', seller: 'Vendedor', financial: 'Financeiro', optometrist: 'Optometrista', viewer: 'Apenas Visualização' };
+                return labels[profile] || profile || '';
+            },
+
             async renderTable() {
                 const tbody = document.getElementById('usersTableBody');
                 if (!tbody) return;
@@ -29181,7 +29189,7 @@ ${container.innerHTML}
                     tbody.innerHTML += `<tr>
                         <td>${Utils.sanitizeHTML(user.username)}</td>
                         <td>${Utils.sanitizeHTML(user.fullName || '')}</td>
-                        <td><span class="badge badge-${user.profile}">${user.profile || ''}</span></td>
+                        <td><span class="badge badge-${user.profile}">${Usuarios.profileLabel(user.profile)}</span></td>
                         <td>${storeLabels}</td>
                         <td>${user.lastAccess || 'Nunca'}</td>
                         <td><span class="badge badge-${user.status === 'active' ? 'success' : 'danger'}">${user.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
@@ -29616,13 +29624,15 @@ ${container.innerHTML}
                     const nb = parseInt((b.number || '').replace(/\D/g, '')) || 0;
                     return nb - na;
                 }).filter(s => {
-                    const client     = clientMap[s.clientId];
-                    const clientName = (client?.name || '').toLowerCase();
-                    const sNum       = (s.number || '').toLowerCase();
-                    const sTotal     = Utils.formatCurrency(s.total).toLowerCase();
-                    const payLbl     = getPayLabel(s).toLowerCase();
-
-                    if (term && !clientName.includes(term) && !sNum.includes(term) && !sTotal.includes(term) && !payLbl.includes(term)) return false;
+                    // Textos da busca só são montados quando há termo digitado (antes eram montados para todas as vendas)
+                    if (term) {
+                        const client     = clientMap[s.clientId];
+                        const clientName = (client?.name || '').toLowerCase();
+                        const sNum       = (s.number || '').toLowerCase();
+                        const sTotal     = Utils.formatCurrency(s.total).toLowerCase();
+                        const payLbl     = getPayLabel(s).toLowerCase();
+                        if (!clientName.includes(term) && !sNum.includes(term) && !sTotal.includes(term) && !payLbl.includes(term)) return false;
+                    }
                     if (status && s.status !== status && !(status === 'producao' && s.status === 'production') && !(status === 'entregue' && s.status === 'delivered') && !(status === 'pronto' && s.status === 'ready') && !(status === 'andamento' && ['pendente','producao','production','tratamento','atrasado'].includes(s.status))) return false;
                     if (payFilt) {
                         if (payFilt === 'dual' && s.paymentMode !== 'dual') return false;
@@ -34345,9 +34355,11 @@ ${container.innerHTML}
                 const size = opts.size === 'lg' ? 'lg' : 'sm';
                 const cur = Sales._normStatus(sale.status);
                 const cor = (stAtual && stAtual.c) || '#6c757d';
-                const options = Sales._STATUS_LIST.map(s =>
+                // Opções em cache por status atual (são iguais em todas as linhas do histórico)
+                if (!Sales._optsCache) Sales._optsCache = {};
+                const options = Sales._optsCache[cur] || (Sales._optsCache[cur] = Sales._STATUS_LIST.map(s =>
                     `<option value="${s.v}" ${cur === s.v ? 'selected' : ''}>${s.e} ${s.l}</option>`
-                ).join('');
+                ).join(''));
                 const pad     = size === 'lg' ? '7px 30px 7px 14px' : '4px 24px 4px 10px';
                 const fontSz  = size === 'lg' ? '12.5px' : '11px';
                 const arrow   = encodeURIComponent(
