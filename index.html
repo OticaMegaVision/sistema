@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>291120261201</strong></span>
+                                    <span>versão <strong>291120261710</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -25805,6 +25805,30 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     .replace(/[^a-z0-9]/g, ''); // remove espaços, traços, pontos etc.
             },
 
+            // Versão já "limpa" (sem acento, minúscula) de nome/código/categoria, guardada por produto.
+            // WeakMap: não entra no cadastro nem sincroniza; se o texto mudar, é recalculada.
+            _nsCache: new WeakMap(),
+            _normProd(p) {
+                let c = this._nsCache.get(p);
+                const nm = p.name, cd = p.code, ct = p.category;
+                if (!c || c.nm !== nm || c.cd !== cd || c.ct !== ct) {
+                    c = { nm, cd, ct,
+                        n: this._normalizeSearch(nm), c: this._normalizeSearch(cd),
+                        k: this._normalizeSearch(ct), l: this._normalizeSearch(this.categoryLabel(ct)) };
+                    this._nsCache.set(p, c);
+                }
+                return c;
+            },
+            _matchProd(p, term) {
+                const c = this._normProd(p);
+                return c.n.includes(term) || c.c.includes(term) || c.k.includes(term) || c.l.includes(term);
+            },
+            // Lista em páginas de 50: "Carregar mais" mostra os próximos 50
+            showMore() {
+                this._shown = (this._shown || 50) + 50;
+                this.renderTable();
+            },
+
             renderTable() {
                 const tbody = document.querySelector('#productsTable tbody');
                 if (!tbody) return;
@@ -25815,11 +25839,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const catSel = document.getElementById('productCategoryFilter')?.value || '';
                 const list = (state.products || []).filter(p =>
                     (!catSel || this.categoryLabel(p.category) === catSel) &&
-                    (!term ||
-                        this._normalizeSearch(p.name).includes(term) ||
-                        this._normalizeSearch(p.code).includes(term) ||
-                        this._normalizeSearch(p.category).includes(term) ||
-                        this._normalizeSearch(this.categoryLabel(p.category)).includes(term)));
+                    (!term || this._matchProd(p, term)));
                 const _listIds = new Set(list.map(p => p.id));
                 [...this._selected].forEach(id => { if (!_listIds.has(id)) this._selected.delete(id); });
                 // Atualiza badge de contagem
@@ -25828,8 +25848,11 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const subtabBadge = document.getElementById('productsSubtabBadge');
                 if (subtabBadge) subtabBadge.textContent = (state.products || []).length;
                 // Renderiza com DocumentFragment — suporta 2700+ produtos sem travar
-                const PAGE = 200; // renderiza os primeiros 200, busca mostra todos filtrados
-                const toRender = list.slice(0, (term || catSel) ? list.length : PAGE);
+                // Mostra 50 por vez (botão "Carregar mais"); volta para 50 quando a busca/categoria muda
+                const _rk = term + '|' + catSel;
+                if (this._lastRenderKey !== _rk) { this._lastRenderKey = _rk; this._shown = 50; }
+                if (!this._shown || this._shown < 50) this._shown = 50;
+                const toRender = list.slice(0, this._shown);
                 const frag = document.createDocumentFragment();
                 toRender.forEach(p => {
                     const status = p.qty === 0 ? 'danger' : (p.qty <= (p.minQty||5) ? 'warning' : 'success');
@@ -25844,7 +25867,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         <td style="font-family:monospace;font-size:.82rem;font-weight:700;">${Utils.sanitizeHTML(p.code||'')}</td>
                         <td style="text-align:center;">
                             ${thumb
-                                ? `<button class="prod-thumb-btn" onclick="ProdView.open('${p.id}')" title="Ver produto"><img src="${thumb}" alt="${Utils.sanitizeHTML(p.name)}"></button>`
+                                ? `<button class="prod-thumb-btn" onclick="ProdView.open('${p.id}')" title="Ver produto"><img src="${thumb}" alt="${Utils.sanitizeHTML(p.name)}" loading="lazy" decoding="async"></button>`
                                 : `<button class="prod-thumb-btn prod-thumb-empty" onclick="ProdView.open('${p.id}')" title="Ver produto"><i class="fas fa-box"></i></button>`}
                         </td>
                         <td><span style="font-weight:600;cursor:pointer;" onclick="ProdView.open('${p.id}')" title="Visualizar produto">${Utils.sanitizeHTML(p.name)}</span>${this._promoBadge(p)}</td>
@@ -25863,10 +25886,11 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 tbody.innerHTML = '';
                 tbody.appendChild(frag);
                 this._updateSelectionUI(list);
-                if (!(term || catSel) && list.length > PAGE) {
+                if (list.length > toRender.length) {
                     const tr = document.createElement('tr');
                     tr.innerHTML = `<td colspan="10" style="text-align:center;color:#888;padding:0.75rem;font-size:0.82rem;">
-                        Mostrando ${PAGE} de ${list.length} produtos. Use a busca para encontrar produtos específicos.
+                        Mostrando ${toRender.length} de ${list.length} produtos.
+                        <button type="button" class="btn btn-secondary" style="margin-left:8px;" onclick="Products.showMore()">Carregar mais 50</button>
                     </td>`;
                     tbody.appendChild(tr);
                 }
@@ -26396,7 +26420,9 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     this._lastSearchTerm = t;
                     this._selected.clear();
                 }
-                this.renderTable();
+                // Espera uma pausa na digitação (250 ms) antes de refazer a lista
+                clearTimeout(this._searchTimer);
+                this._searchTimer = setTimeout(() => this.renderTable(), 250);
             },
 
             _currentList() {
@@ -26405,11 +26431,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const catSel = document.getElementById('productCategoryFilter')?.value || '';
                 return (state.products || []).filter(p =>
                     (!catSel || this.categoryLabel(p.category) === catSel) &&
-                    (!term ||
-                        this._normalizeSearch(p.name).includes(term) ||
-                        this._normalizeSearch(p.code).includes(term) ||
-                        this._normalizeSearch(p.category).includes(term) ||
-                        this._normalizeSearch(this.categoryLabel(p.category)).includes(term)));
+                    (!term || this._matchProd(p, term)));
             },
 
             toggleRow(id, checked) {
