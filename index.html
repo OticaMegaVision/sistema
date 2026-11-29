@@ -38211,20 +38211,39 @@ const Access = {
         const t = (el.type || '').toLowerCase();
         if (['button', 'submit', 'reset', 'hidden', 'image'].indexOf(t) >= 0) return;
         el.__vrLocked = true;
-        if (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file', 'range', 'color'].indexOf(t) >= 0) el.disabled = true;
+        if (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file', 'range', 'color', 'date', 'datetime-local', 'time', 'month', 'week'].indexOf(t) >= 0) el.disabled = true;
         else el.readOnly = true;
         el.classList.add('vr-lock');
     },
     _lockFields(root) {
-        if (!root) return;
+        if (!root || !this.isReadOnly()) return;
         if (root.nodeType === 1) {
             if (/^(INPUT|SELECT|TEXTAREA)$/.test(root.nodeName)) this._lockEl(root);
             root.querySelectorAll('input,select,textarea').forEach(el => this._lockEl(el));
         }
     },
+    // Trava de segurança na captura: mesmo que um campo escape da trava por CSS/observador,
+    // nenhuma digitação, colagem, recorte ou arraste chega a alterar um campo travado
+    _guardEdit(e) {
+        if (!this.isReadOnly()) return;
+        const el = e.target;
+        if (!el || !el.classList || !el.classList.contains('vr-lock')) return;
+        e.preventDefault();
+        e.stopPropagation();
+    },
+    _unlockAll() {
+        document.querySelectorAll('.vr-lock').forEach(el => {
+            el.readOnly = false; el.disabled = false; el.__vrLocked = false; el.classList.remove('vr-lock');
+        });
+    },
     _startLocking() {
-        if (this._lockObs || typeof MutationObserver === 'undefined') return;
+        if (this._lockFields && !this._lockBound) {
+            this._lockBound = true;
+            ['beforeinput', 'paste', 'cut', 'drop'].forEach(ev =>
+                document.addEventListener(ev, e => this._guardEdit(e), true));
+        }
         this._lockFields(document.body);
+        if (this._lockObs || typeof MutationObserver === 'undefined') return;
         this._lockObs = new MutationObserver(muts => { for (const m of muts) m.addedNodes.forEach(n => this._lockFields(n)); });
         this._lockObs.observe(document.body, { childList: true, subtree: true });
     },
@@ -38251,7 +38270,7 @@ const Access = {
         if (ro || hv || !this.isAdmin()) this._installWrappers();
         try { Dashboard._restoreHideValues(); } catch (e) {}
         if (hv) this._startMasking();
-        if (ro) this._startLocking();
+        if (ro) this._startLocking(); else this._unlockAll();
     },
 
     // Se a tela inicial for uma seção bloqueada (ex.: Dashboard), vai para a primeira liberada
