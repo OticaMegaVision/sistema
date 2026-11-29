@@ -9941,7 +9941,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>281120262045</strong></span>
+                                    <span>versão <strong>291120260952</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -11607,6 +11607,7 @@ body.vr-hv input[id*="desconto" i], body.vr-hv input[id*="saldo" i], body.vr-hv 
 body.vr-hv input[id*="multa" i], body.vr-hv input[id*="margem" i] { filter: blur(6px); user-select:none; pointer-events:none; }
 body.vr-hv #btnHideValues { display:none !important; }
 body.vr-hv #dashboard canvas { filter: blur(8px); user-select:none; pointer-events:none; }
+body.vr-ro .vr-lock { background:#f4f4f4 !important; cursor:default; }
 body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
 </style>
     <div class="modal" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
@@ -38196,6 +38197,38 @@ const Access = {
         this._obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     },
 
+    // ── Somente leitura: campos de dados ficam travados; busca e filtros continuam livres ──
+    _isFilter(el) {
+        const k = (el.id || '') + ' ' + (el.name || '') + ' ' + (typeof el.className === 'string' ? el.className : '');
+        if (/search|busca|filtro|filter|pesquisa|period|ordenar|sort/i.test(k)) return true;
+        if ((el.type || '').toLowerCase() === 'search') return true;
+        if (/busc|pesquis|filtr/i.test(el.placeholder || '')) return true;
+        try { if (el.closest('#loginScreen,.twofa-ov')) return true; } catch (e) {}
+        return false;
+    },
+    _lockEl(el) {
+        if (!el || el.__vrLocked || this._isFilter(el)) return;
+        const t = (el.type || '').toLowerCase();
+        if (['button', 'submit', 'reset', 'hidden', 'image'].indexOf(t) >= 0) return;
+        el.__vrLocked = true;
+        if (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file', 'range', 'color'].indexOf(t) >= 0) el.disabled = true;
+        else el.readOnly = true;
+        el.classList.add('vr-lock');
+    },
+    _lockFields(root) {
+        if (!root) return;
+        if (root.nodeType === 1) {
+            if (/^(INPUT|SELECT|TEXTAREA)$/.test(root.nodeName)) this._lockEl(root);
+            root.querySelectorAll('input,select,textarea').forEach(el => this._lockEl(el));
+        }
+    },
+    _startLocking() {
+        if (this._lockObs || typeof MutationObserver === 'undefined') return;
+        this._lockFields(document.body);
+        this._lockObs = new MutationObserver(muts => { for (const m of muts) m.addedNodes.forEach(n => this._lockFields(n)); });
+        this._lockObs.observe(document.body, { childList: true, subtree: true });
+    },
+
     _badge(ro, hv) {
         let b = document.getElementById('accessBadge');
         if (!ro && !hv) { if (b) b.remove(); return; }
@@ -38218,6 +38251,7 @@ const Access = {
         if (ro || hv || !this.isAdmin()) this._installWrappers();
         try { Dashboard._restoreHideValues(); } catch (e) {}
         if (hv) this._startMasking();
+        if (ro) this._startLocking();
     },
 
     // Se a tela inicial for uma seção bloqueada (ex.: Dashboard), vai para a primeira liberada
