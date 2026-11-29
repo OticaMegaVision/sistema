@@ -38225,9 +38225,19 @@ const Access = {
     // Trava de segurança na captura: mesmo que um campo escape da trava por CSS/observador,
     // nenhuma digitação, colagem, recorte ou arraste chega a alterar um campo travado
     _guardEdit(e) {
+        // Não depende de a trava visual ter sido aplicada: basta o perfil ser somente visualização
         if (!this.isReadOnly()) return;
         const el = e.target;
-        if (!el || !el.classList || !el.classList.contains('vr-lock')) return;
+        if (!el || !el.nodeName || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.nodeName)) return;
+        if (el.isContentEditable) return;
+        const t = (el.type || '').toLowerCase();
+        if (['button', 'submit', 'reset', 'hidden', 'image'].indexOf(t) >= 0) return;
+        if (this._isFilter(el)) return;
+        if (e.type === 'keydown') {
+            const k = e.key || '';
+            const editing = k.length === 1 || k === 'Backspace' || k === 'Delete';
+            if (!editing || e.ctrlKey || e.metaKey || e.altKey) return;
+        }
         e.preventDefault();
         e.stopPropagation();
     },
@@ -38239,7 +38249,7 @@ const Access = {
     _startLocking() {
         if (this._lockFields && !this._lockBound) {
             this._lockBound = true;
-            ['beforeinput', 'paste', 'cut', 'drop'].forEach(ev =>
+            ['beforeinput', 'paste', 'cut', 'drop', 'keydown'].forEach(ev =>
                 document.addEventListener(ev, e => this._guardEdit(e), true));
         }
         this._lockFields(document.body);
