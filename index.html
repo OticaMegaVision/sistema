@@ -7077,8 +7077,6 @@ body.dark-mode,
                             <div class="form-group">
                                 <label for="saleUnit">Unidade</label>
                                 <select id="saleUnit" class="form-control">
-                                    <option value="barueri">Barueri</option>
-                                    <option value="caucaia">Caucaia do Alto</option>
                                 </select>
                             </div>
                         </div>
@@ -9532,6 +9530,9 @@ body.dark-mode,
                     <button class="btn btn-secondary" onclick="Config.showTab('usuarios', event)">
                         <i class="fas fa-users-cog"></i> Usuários
                     </button>
+                    <button class="btn btn-secondary vr-admin-only" onclick="Config.showTab('lojas', event); StoreManager.renderLojasList()">
+                        <i class="fas fa-store"></i> Lojas
+                    </button>
                     <button class="btn btn-secondary" onclick="Config.showTab('wppMensagens', event); ConfigWpp.init()">
                         <i class="fab fa-whatsapp" style="color:#25d366"></i> Mensagens WhatsApp
                     </button>
@@ -9941,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>291120261148</strong></span>
+                                    <span>versão <strong>291120261201</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -10444,6 +10445,18 @@ body.dark-mode,
                         </div>
                         </div>
 
+                    </div>
+                </div>
+
+                <!-- Aba Lojas (multi-lojas — somente administrador) -->
+                <div id="tabLojas" class="config-tab vr-admin-only" style="display: none;">
+                    <div class="form-container">
+                        <h3 style="color: var(--primary); margin-bottom: 1rem; display: flex; align-items: center; gap: 0.75rem; justify-content: space-between;">
+                            <span><i class="fas fa-store"></i> Lojas</span>
+                            <button class="btn btn-success" onclick="StoreManager.openCreateModal()"><i class="fas fa-plus"></i> Nova Loja</button>
+                        </h3>
+                        <p style="font-size:0.85rem;color:#666;margin-bottom:1rem;">Cada loja tem seus próprios clientes, vendas, produtos e relatórios. Depois de criar a loja, defina quem tem acesso a ela em Usuários.</p>
+                        <div id="lojasListBox"></div>
                     </div>
                 </div>
 
@@ -11609,7 +11622,28 @@ body.vr-hv #btnHideValues { display:none !important; }
 body.vr-hv #dashboard canvas { filter: blur(8px); user-select:none; pointer-events:none; }
 body.vr-ro .vr-lock { background:#f4f4f4 !important; cursor:default; }
 body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
+body.vr-nadmin .vr-admin-only { display:none !important; }
 </style>
+    <!-- ===== MODAL NOVA LOJA (somente administrador) ===== -->
+    <div class="modal" id="storeCreateModal" role="dialog" aria-modal="true" aria-labelledby="storeCreateTitle">
+        <div class="modal-content" style="max-width: 460px;">
+            <div class="modal-header">
+                <div class="modal-title" id="storeCreateTitle">Nova Loja</div>
+                <button class="modal-close" onclick="Modal.close('storeCreateModal')" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group"><label for="lojaNovaNome">Nome da loja *</label><input type="text" id="lojaNovaNome" class="form-control" placeholder="Ex.: Osasco"></div>
+                <div class="form-group"><label for="lojaNovaCidade">Cidade</label><input type="text" id="lojaNovaCidade" class="form-control" placeholder="Ex.: Osasco"></div>
+                <div class="form-group"><label for="lojaNovaUF">UF</label><input type="text" id="lojaNovaUF" class="form-control" maxlength="2" value="SP"></div>
+                <small style="color:var(--gray);">Depois de criada, a loja aparece no seletor do cabeçalho e na lista de acessos dos usuários.</small>
+            </div>
+            <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;">
+                <button class="btn btn-secondary" onclick="Modal.close('storeCreateModal')">Cancelar</button>
+                <button class="btn btn-success" onclick="StoreManager.criarLoja()"><i class="fas fa-check"></i> Criar Loja</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
         <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
@@ -11636,13 +11670,7 @@ body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
                     </div>
                     <div class="form-group">
                         <label>Acesso às Lojas</label>
-                        <div style="display:flex;gap:1rem;margin-top:0.4rem;">
-                            <label style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
-                                <input type="checkbox" id="userStoreBarueri" value="barueri" checked> Barueri
-                            </label>
-                            <label style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
-                                <input type="checkbox" id="userStoreCaucaia" value="caucaia"> Caucaia do Alto
-                            </label>
+                        <div id="userStoresBox" style="display:flex;flex-wrap:wrap;gap:1rem;margin-top:0.4rem;">
                         </div>
                         <small style="color:var(--gray);">Administrador com acesso a ambas pode trocar de loja livremente</small>
                     </div>
@@ -28256,7 +28284,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
             },
 
             preencherLoja(lojaId) {
-                const loja = this._lojas[lojaId];
+                const loja = this._lojas[lojaId] || (window.StoreManager && StoreManager._lojas[lojaId] ? { label: StoreManager._lojas[lojaId].label, name: 'ÓticaVision Pro — ' + StoreManager._lojas[lojaId].label, city: StoreManager._lojas[lojaId].city, state: StoreManager._lojas[lojaId].state } : null);
                 if (!loja) return;
 
                 // Preenche apenas campos que a loja tem definidos (não sobrescreve campos vazios com vazio)
@@ -29062,8 +29090,7 @@ ${container.innerHTML}
                 document.getElementById('userForm').reset();
                 document.getElementById('userPassword').required = true;
                 document.getElementById('userConfirmPassword').required = true;
-                document.getElementById('userStoreBarueri').checked = true;
-                document.getElementById('userStoreCaucaia').checked = false;
+                Usuarios._renderStoreChecks([window._currentStore || 'barueri']);
                 try { Usuarios.mfaRender(null); Usuarios._syncHideBox(true); } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
             },
@@ -29075,20 +29102,16 @@ ${container.innerHTML}
                 const confirmPassword = document.getElementById('userConfirmPassword').value;
                 const profile = document.getElementById('userProfile').value;
                 const status = document.getElementById('userStatus').value;
-                const storeBarueri = document.getElementById('userStoreBarueri').checked;
-                const storeCaucaia = document.getElementById('userStoreCaucaia').checked;
                 const hideValues = profile === 'viewer' || !!(document.getElementById('userHideValues') || {}).checked;
 
                 if (!fullName || !username) {
                     Toast.show('Preencha nome e usuário', 'warning'); return;
                 }
-                if (!storeBarueri && !storeCaucaia) {
+
+                const stores = Usuarios._checkedStores();
+                if (!stores.length) {
                     Toast.show('Selecione pelo menos uma loja', 'warning'); return;
                 }
-
-                const stores = [];
-                if (storeBarueri) stores.push('barueri');
-                if (storeCaucaia) stores.push('caucaia');
 
                 let users = await AuthSystem._loadUsers() || [];
                 const isEdit = users.some(u => u.username === username);
@@ -29140,8 +29163,7 @@ ${container.innerHTML}
                 document.getElementById('userName').value = user.username;
                 document.getElementById('userProfile').value = user.profile || 'seller';
                 document.getElementById('userStatus').value = user.status || 'active';
-                document.getElementById('userStoreBarueri').checked = (user.stores || ['barueri']).includes('barueri');
-                document.getElementById('userStoreCaucaia').checked = (user.stores || []).includes('caucaia');
+                Usuarios._renderStoreChecks(user.stores || ['barueri']);
                 document.getElementById('userPassword').required = false;
                 document.getElementById('userConfirmPassword').required = false;
                 document.getElementById('userPassword').value = '';
@@ -29171,6 +29193,19 @@ ${container.innerHTML}
                 });
             },
 
+            _renderStoreChecks(selected) {
+                const box = document.getElementById('userStoresBox');
+                if (!box) return;
+                const sel = Array.isArray(selected) ? selected : [];
+                box.innerHTML = Object.keys(StoreManager._lojas).map(id =>
+                    `<label style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;"><input type="checkbox" class="userStoreChk" value="${id}" ${sel.includes(id) ? 'checked' : ''}> ${Utils.sanitizeHTML(StoreManager._lojas[id].label)}</label>`
+                ).join('');
+            },
+
+            _checkedStores() {
+                return Array.from(document.querySelectorAll('#userStoresBox .userStoreChk:checked')).map(el => el.value);
+            },
+
             profileLabel(profile) {
                 const labels = { admin: 'Administrador', manager: 'Gerente', seller: 'Vendedor', financial: 'Financeiro', optometrist: 'Optometrista', viewer: 'Apenas Visualização' };
                 return labels[profile] || profile || '';
@@ -29183,8 +29218,7 @@ ${container.innerHTML}
                 tbody.innerHTML = '';
                 users.forEach(user => {
                     const storeLabels = (user.stores || ['barueri']).map(s =>
-                        s === 'barueri' ? '<span style="background:#fff3e0;color:#e55a00;border-radius:4px;padding:1px 6px;font-size:0.72rem;font-weight:700;">Barueri</span>'
-                                        : '<span style="background:#e3f2fd;color:#1565c0;border-radius:4px;padding:1px 6px;font-size:0.72rem;font-weight:700;">Caucaia</span>'
+                        `<span style="background:#fff3e0;color:#e55a00;border-radius:4px;padding:1px 6px;font-size:0.72rem;font-weight:700;">${Utils.sanitizeHTML(StoreManager._lojas[s]?.label || s)}</span>`
                     ).join(' ');
                     tbody.innerHTML += `<tr>
                         <td>${Utils.sanitizeHTML(user.username)}</td>
@@ -38935,7 +38969,9 @@ const AuthSystem = {
             let preloadStoreId = 'barueri';
             try {
                 const savedPref = await IDB.get(StoreManager._STORE_PREF_KEY);
-                if (savedPref === 'caucaia' || savedPref === 'barueri') preloadStoreId = savedPref;
+                const regRaw = await IDB.get(StoreManager._REGISTRY_KEY);
+                const reg = typeof regRaw === 'string' ? JSON.parse(regRaw) : regRaw;
+                if (savedPref && ((reg && reg[savedPref]) || StoreManager._lojas[savedPref])) preloadStoreId = savedPref;
             } catch(e) {}
             // ✅ FIX RELATÓRIO 05/08 (v2 — correção da correção): a primeira
             // tentativa mutava `window._currentStore` aqui, ANTES do login.
@@ -39118,13 +39154,35 @@ try {
 // ==================== STORE MANAGER ====================
 const StoreManager = {
     _STORE_PREF_KEY: 'otica_current_store',
-    _lojas: {
-        barueri: { label: 'Barueri', fullLabel: 'Loja Barueri' },
-        caucaia: { label: 'Caucaia do Alto', fullLabel: 'Loja Caucaia do Alto' }
+    _REGISTRY_KEY: 'lojas_registry',
+    _DEFAULT_LOJAS: {
+        barueri: { label: 'Barueri', fullLabel: 'Loja Barueri', city: 'Barueri', state: 'SP' },
+        caucaia: { label: 'Caucaia do Alto', fullLabel: 'Loja Caucaia do Alto', city: 'Caucaia do Alto', state: 'SP' }
+    },
+    _lojas: {},
+
+    // Lê o cadastro de lojas (padrão + lojas criadas pelo administrador)
+    async loadRegistry() {
+        let saved = null;
+        try { const raw = await IDB.get(this._REGISTRY_KEY); saved = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch(e) {}
+        const merged = {};
+        Object.keys(this._DEFAULT_LOJAS).forEach(id => { merged[id] = Object.assign({}, this._DEFAULT_LOJAS[id]); });
+        if (saved && typeof saved === 'object') {
+            Object.keys(saved).forEach(id => { if (saved[id] && saved[id].label) merged[id] = saved[id]; });
+        }
+        Object.keys(merged).forEach(id => { if (!merged[id].fullLabel) merged[id].fullLabel = 'Loja ' + merged[id].label; });
+        this._lojas = merged;
+    },
+
+    async saveRegistry() {
+        const extra = {};
+        Object.keys(this._lojas).forEach(id => { extra[id] = this._lojas[id]; });
+        try { await IDB.set(this._REGISTRY_KEY, JSON.stringify(extra)); } catch(e) { console.warn('[StoreManager] saveRegistry:', e.message); }
     },
 
     // Carrega a loja salva (chamado no App.init antes de qualquer render)
     async init() {
+        await this.loadRegistry();
         let saved = null;
         // FIX: tenta primeiro o IDB shim (localStorage) para preferência de loja,
         // depois tenta o IndexedDB nativo como fallback — garante que a preferência
@@ -39137,7 +39195,7 @@ const StoreManager = {
                 if (doc && doc.storeId) saved = doc.storeId;
             } catch(e) {}
         }
-        let resolved = (saved === 'caucaia') ? 'caucaia' : 'barueri';
+        let resolved = (saved && this._lojas[saved]) ? saved : 'barueri';
 
         // ✅ FIX MISTURA DE LOJAS (login com sessão existente): a chave de
         // preferência acima ('otica_current_store') é GLOBAL ao navegador —
@@ -39186,27 +39244,114 @@ const StoreManager = {
         } catch(e) { console.warn('[StoreManager] preloadCompanyConfig:', e.message); }
     },
 
+    // Gera as opções do modal de troca de loja e do campo Unidade, respeitando o acesso do usuário
+    _renderStoreOptions() {
+        const cur = window._currentStore || 'barueri';
+        let allowed = null;
+        try { const ss = AuthSystem._getSession && AuthSystem._getSession(); if (ss && Array.isArray(ss.stores)) allowed = ss.stores; } catch(e) {}
+        const ids = Object.keys(this._lojas).filter(id => !allowed || allowed.includes(id));
+        const box = document.getElementById('storeOptionsBox');
+        if (box) {
+            box.innerHTML = ids.map(id => {
+                const l = this._lojas[id], ativo = id === cur;
+                return `<div data-store="${id}" onclick="StoreManager.switchTo('${id}')" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;border:2px solid ${ativo ? '#ff6b00' : '#dee2e6'};background:${ativo ? '#fff5ee' : '#f8f9fa'};cursor:pointer;margin-bottom:10px;transition:all .18s;">
+                    <div style="width:40px;height:40px;border-radius:50%;background:${ativo ? '#ff6b00' : '#6c757d'};display:flex;align-items:center;justify-content:center;color:white;font-size:1.1rem;"><i class="fas fa-map-marker-alt"></i></div>
+                    <div style="flex:1;"><div style="font-weight:700;font-size:0.95rem;color:#212529;">${l.fullLabel}</div><div style="font-size:0.75rem;color:#888;">${l.city || l.label} — ${l.state || 'SP'}</div></div>
+                    <div style="color:${ativo ? '#ff6b00' : '#dee2e6'};font-size:1.1rem;"><i class="fas fa-check-circle"></i></div>
+                </div>`;
+            }).join('');
+        }
+        const sel = document.getElementById('saleUnit');
+        if (sel) {
+            const v = sel.value;
+            sel.innerHTML = ids.map(id => `<option value="${id}">${this._lojas[id].label}</option>`).join('');
+            sel.value = ids.includes(v) ? v : (ids.includes(cur) ? cur : ids[0] || '');
+        }
+    },
+
+    // Cria uma loja nova (somente administrador)
+    openCreateModal() {
+        if (window.Access && !Access.isAdmin()) { Toast.show('Somente o administrador pode criar lojas.', 'warning'); return; }
+        ['lojaNovaNome', 'lojaNovaCidade'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const uf = document.getElementById('lojaNovaUF'); if (uf) uf.value = 'SP';
+        Modal.show('storeCreateModal');
+        setTimeout(() => document.getElementById('lojaNovaNome')?.focus(), 150);
+    },
+
+    async criarLoja() {
+        if (window.Access && !Access.isAdmin()) { Toast.show('Somente o administrador pode criar lojas.', 'warning'); return; }
+        const nome   = (document.getElementById('lojaNovaNome')?.value || '').trim();
+        const cidade = (document.getElementById('lojaNovaCidade')?.value || '').trim();
+        const uf     = (document.getElementById('lojaNovaUF')?.value || 'SP').trim().toUpperCase().slice(0, 2) || 'SP';
+        if (!nome) { Toast.show('Informe o nome da loja', 'warning'); return; }
+
+        // Código interno da loja: sem acento, minúsculo, sem espaços (ex.: "Loja Osasco" -> "loja-osasco")
+        const base = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'loja';
+        let id = base, n = 2;
+        while (this._lojas[id]) { id = base + '-' + (n++); }
+
+        this._lojas[id] = { label: nome, fullLabel: /^loja\b/i.test(nome) ? nome : 'Loja ' + nome, city: cidade || nome, state: uf };
+        await this.saveRegistry();
+
+        // Dados iniciais da empresa para a nova loja (aparecem em Configurações › Empresa)
+        try {
+            await sbUpsertDoc(id, 'config', 'empresa', { company: {
+                name: 'ÓticaVision Pro — ' + nome, legalName: '', cnpj: '', ie: '', phone: '', whatsapp: '',
+                email: '', website: '', cep: '', address: '', number: '', complement: '', neighborhood: '',
+                city: cidade || nome, state: uf
+            } });
+        } catch(e) { console.warn('[StoreManager] dados iniciais da loja:', e.message); }
+
+        // Dá acesso à nova loja a todos os administradores (e à sessão atual)
+        try {
+            const users = await AuthSystem._loadUsers() || [];
+            users.forEach(u => {
+                if (u.profile === 'admin' && !(u.stores || []).includes(id)) {
+                    u.stores = [...(u.stores || []), id];
+                    u._updatedAt = new Date().toISOString();
+                }
+            });
+            await AuthSystem._saveUsers(users);
+            const sess = AuthSystem._getSession();
+            if (sess && sess.profile === 'admin' && !(sess.stores || []).includes(id)) {
+                AuthSystem._setSession({ ...sess, stores: [...(sess.stores || []), id] });
+            }
+        } catch(e) { console.warn('[StoreManager] acesso do admin à nova loja:', e.message); }
+
+        this._renderStoreOptions();
+        this.renderLojasList();
+        Modal.close('storeCreateModal');
+        Toast.show('Loja "' + nome + '" criada!', 'success');
+        try { if (window.Usuarios && Usuarios.renderTable) Usuarios.renderTable(); } catch(e) {}
+        try { if (window.CloudSync) CloudSync.autoSync(); } catch(e) {}
+    },
+
+    renderLojasList() {
+        const box = document.getElementById('lojasListBox');
+        if (!box) return;
+        const cur = window._currentStore || 'barueri';
+        const rows = Object.keys(this._lojas).map(id => {
+            const l = this._lojas[id];
+            const ativa = id === cur;
+            return `<tr>
+                <td><strong>${Utils.sanitizeHTML(l.label)}</strong></td>
+                <td style="font-family:monospace;font-size:.82rem;">${Utils.sanitizeHTML(id)}</td>
+                <td>${Utils.sanitizeHTML(l.city || '—')} / ${Utils.sanitizeHTML(l.state || 'SP')}</td>
+                <td>${ativa ? '<span class="badge badge-success">Ativa</span>' : '<button class="btn btn-sm btn-secondary" onclick="StoreManager.switchTo(\'' + id + '\')">Abrir</button>'}</td>
+            </tr>`;
+        }).join('');
+        box.innerHTML = `<div style="overflow-x:auto;"><table class="data-table" style="width:100%;">
+            <thead><tr><th>Loja</th><th>Código</th><th>Cidade / UF</th><th>Situação</th></tr></thead>
+            <tbody>${rows}</tbody></table></div>`;
+    },
+
     _updateUI() {
         const loja = this._lojas[window._currentStore];
         // Header label
         const lbl = document.getElementById('storeCurrentLabel');
         if (lbl) lbl.textContent = loja.label;
-        // Modal checks
-        const chkB = document.getElementById('storeCheckBarueri');
-        const chkC = document.getElementById('storeCheckCaucaia');
-        const optB = document.getElementById('storeOptionBarueri');
-        const optC = document.getElementById('storeOptionCaucaia');
-        if (window._currentStore === 'barueri') {
-            if (chkB) chkB.style.color = '#ff6b00';
-            if (chkC) chkC.style.color = '#dee2e6';
-            if (optB) { optB.style.border = '2px solid #ff6b00'; optB.style.background = '#fff5ee'; }
-            if (optC) { optC.style.border = '2px solid #dee2e6'; optC.style.background = '#f8f9fa'; }
-        } else {
-            if (chkB) chkB.style.color = '#dee2e6';
-            if (chkC) chkC.style.color = '#ff6b00';
-            if (optB) { optB.style.border = '2px solid #dee2e6'; optB.style.background = '#f8f9fa'; }
-            if (optC) { optC.style.border = '2px solid #ff6b00'; optC.style.background = '#fff5ee'; }
-        }
+        this._renderStoreOptions();
         // Badge no header com cor de loja
         const wrap = document.getElementById('storeSelectorWrap');
         if (wrap) wrap.title = 'Loja ativa: ' + loja.fullLabel + ' — clique para trocar';
@@ -39304,22 +39449,7 @@ window.StoreManager = StoreManager;
     </div>
     <div style="padding:1.2rem 1.5rem;">
       <p style="font-size:0.82rem;color:#666;margin-bottom:1rem;">Cada loja tem seus próprios clientes, vendas, produtos e relatórios.</p>
-      <div id="storeOptionBarueri" onclick="StoreManager.switchTo('barueri')" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;border:2px solid #ff6b00;background:#fff5ee;cursor:pointer;margin-bottom:10px;transition:all .18s;">
-        <div style="width:40px;height:40px;border-radius:50%;background:#ff6b00;display:flex;align-items:center;justify-content:center;color:white;font-size:1.1rem;"><i class="fas fa-map-marker-alt"></i></div>
-        <div style="flex:1;">
-          <div style="font-weight:700;font-size:0.95rem;color:#212529;">Loja Barueri</div>
-          <div style="font-size:0.75rem;color:#888;">Barueri — SP</div>
-        </div>
-        <div id="storeCheckBarueri" style="color:#ff6b00;font-size:1.1rem;"><i class="fas fa-check-circle"></i></div>
-      </div>
-      <div id="storeOptionCaucaia" onclick="StoreManager.switchTo('caucaia')" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;border:2px solid #dee2e6;background:#f8f9fa;cursor:pointer;transition:all .18s;">
-        <div style="width:40px;height:40px;border-radius:50%;background:#6c757d;display:flex;align-items:center;justify-content:center;color:white;font-size:1.1rem;"><i class="fas fa-map-marker-alt"></i></div>
-        <div style="flex:1;">
-          <div style="font-weight:700;font-size:0.95rem;color:#212529;">Loja Caucaia do Alto</div>
-          <div style="font-size:0.75rem;color:#888;">Caucaia do Alto — SP</div>
-        </div>
-        <div id="storeCheckCaucaia" style="color:#dee2e6;font-size:1.1rem;"><i class="fas fa-check-circle"></i></div>
-      </div>
+      <div id="storeOptionsBox"></div>
     </div>
   </div>
 </div>
