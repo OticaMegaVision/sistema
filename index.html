@@ -11599,12 +11599,15 @@ body.vr-ro [onclick*=".save("], body.vr-ro [onclick*=".delete("], body.vr-ro [on
 body.vr-ro [onclick*="excluir"], body.vr-ro [onclick*="editar"], body.vr-ro [onclick*=".finalize("], body.vr-ro [onclick*=".removeAll("],
 body.vr-ro [onclick*="importFrom"], body.vr-ro [onclick*="importBackup"], body.vr-ro [onclick*="salvar"], body.vr-ro .btn-edit, body.vr-ro .btn-delete { display:none !important; }
 body.vr-ro .menu-item[data-section="config"],
-body.vr-hv .menu-item[data-section="dashboard"], body.vr-hv .menu-item[data-section="expenses"], body.vr-hv .menu-item[data-section="reports"],
+body.vr-hv .menu-item[data-section="expenses"], body.vr-hv .menu-item[data-section="reports"],
 body.vr-hv #visionFab, body.vr-hv #visionPanel { display:none !important; }
 body.vr-hv input[id*="rice" i], body.vr-hv input[id*="preco" i], body.vr-hv input[id*="cost" i], body.vr-hv input[id*="custo" i],
 body.vr-hv input[id*="valor" i], body.vr-hv input[id*="total" i], body.vr-hv input[id*="entrada" i], body.vr-hv input[id*="retirada" i],
 body.vr-hv input[id*="desconto" i], body.vr-hv input[id*="saldo" i], body.vr-hv input[id*="markup" i], body.vr-hv input[id*="juros" i],
 body.vr-hv input[id*="multa" i], body.vr-hv input[id*="margem" i] { filter: blur(6px); user-select:none; pointer-events:none; }
+body.vr-hv #btnHideValues { display:none !important; }
+body.vr-hv #dashboard canvas { filter: blur(8px); user-select:none; pointer-events:none; }
+body.vr-nadmin [onclick*="Usuarios."] { display:none !important; }
 </style>
     <div class="modal" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
         <div class="modal-content" style="max-width: 500px;">
@@ -11663,7 +11666,7 @@ body.vr-hv input[id*="multa" i], body.vr-hv input[id*="margem" i] { filter: blur
                         <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
                             <input type="checkbox" id="userHideValues"> Ocultar valores financeiros (R$)
                         </label>
-                        <small style="color:var(--gray);">Esconde valores, Dashboard, Despesas e Relatórios e bloqueia impressões. No perfil "Apenas Visualização" já vem marcado.</small>
+                        <small style="color:var(--gray);">Mostra o Dashboard com os valores ocultos e bloqueia Despesas, Relatórios e impressões. No perfil "Apenas Visualização" já vem marcado.</small>
                     </div>
                     <div class="form-group" id="userMfaBox" style="display:none;border-top:1px solid #eee;padding-top:12px;margin-top:6px;">
                         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -21790,6 +21793,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
             },
 
             toggleHideValues() {
+                if (window.Access && Access.hideValues()) return; // perfil sem permissão de mostrar valores
                 const hidden = document.body.classList.toggle('valores-ocultos');
                 const btn  = document.getElementById('btnHideValues');
                 const icon = document.getElementById('hideValuesIcon');
@@ -21821,7 +21825,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     // Remove sempre a chave legada para evitar contaminação futura
                     try { localStorage.removeItem('valoresOcultos'); } catch(_e2) {}
 
-                    const isHidden = localStorage.getItem(_hvKey) === '1';
+                    const isHidden = (window.Access && Access.hideValues()) || localStorage.getItem(_hvKey) === '1';
                     const btn  = document.getElementById('btnHideValues');
                     const icon = document.getElementById('hideValuesIcon');
                     const lbl  = document.getElementById('hideValuesLabel');
@@ -38079,9 +38083,10 @@ const Access = {
     _u() { return window._authUser || null; },
     isReadOnly() { const u = this._u(); return !!u && u.profile === 'viewer'; },
     hideValues() { const u = this._u(); return !!u && (u.profile === 'viewer' || u.hideValues === true); },
+    isAdmin() { const u = this._u(); return !!u && u.profile === 'admin'; },
 
     sectionBlocked(sec) {
-        if (this.hideValues() && (sec === 'dashboard' || sec === 'expenses' || sec === 'reports')) return true;
+        if (this.hideValues() && (sec === 'expenses' || sec === 'reports')) return true;
         if (this.isReadOnly() && sec === 'config') return true;
         return false;
     },
@@ -38130,10 +38135,16 @@ const Access = {
 
         // 1) Somente leitura: tudo que grava, exclui, importa, envia mensagem ou baixa conta
         const RO_RE = /^(save\w*|delete\w*|remove\w*|excluir\w*|editar\w*|edit|finalize|darBaixa\w*|baixar\w*|import\w*|restore\w*|restaurar\w*|salvar\w*|concluir\w*|confirmarImportacao|cancelEdit|upload\w*|limparLoja|toggleFav|addArmacao|addLente|addServico|addTratamento|addMixedRow|enviar\w*|send\w*|miaAplicarAtualizacao|miaSalvar\w*|removeFiador|saveFiador)$/;
-        ['Clients', 'Products', 'Services', 'Suppliers', 'Expenses', 'CRM', 'Config', 'Usuarios', 'Sales',
+        ['Clients', 'Products', 'Services', 'Suppliers', 'Expenses', 'CRM', 'Config', 'Sales',
          'ContasManager', 'ConfigWpp', 'BackupManager', 'ImportadorMarketUP', 'ImportadorReceituario', 'WppConfirm', 'Vision']
             .forEach(o => this._wrapByRegex(o, RO_RE, ro, MSG_RO));
         this._wrap('App', 'importBackup', ro, MSG_RO);
+
+        // 1b) Usuários: somente o administrador cadastra, edita, exclui ou mexe no autenticador
+        const notAdmin = () => !this.isAdmin();
+        const MSG_ADM = 'Somente o administrador pode alterar usuários.';
+        this._wrapByRegex('Usuarios', RO_RE, notAdmin, MSG_ADM);
+        ['showAddModal', 'mfaStart', 'mfaNewCodes', 'mfaDisable'].forEach(m => this._wrap('Usuarios', m, notAdmin, MSG_ADM));
 
         // 2) Valores ocultos: documentos, exportações e o assistente (que consulta valores)
         const HV = {
@@ -38202,8 +38213,10 @@ const Access = {
         const ro = this.isReadOnly(), hv = this.hideValues();
         document.body.classList.toggle('vr-ro', ro);
         document.body.classList.toggle('vr-hv', hv);
+        document.body.classList.toggle('vr-nadmin', !this.isAdmin());
         const _oldBadge = document.getElementById('accessBadge'); if (_oldBadge) _oldBadge.remove(); // sem aviso na parte inferior
-        if (ro || hv) this._installWrappers();
+        if (ro || hv || !this.isAdmin()) this._installWrappers();
+        try { Dashboard._restoreHideValues(); } catch (e) {}
         if (hv) this._startMasking();
     },
 
@@ -38215,6 +38228,11 @@ const Access = {
         // No login (force) quem tem valores ocultos sempre começa em Vendas > Histórico;
         // ao recarregar a página só sai da seção se ela for bloqueada.
         if (!force && !blocked) return;
+        const miDash = document.querySelector('.menu-item[data-section="dashboard"]');
+        if (miDash && !this.sectionBlocked('dashboard')) {
+            if (!act || act.id !== 'dashboard') miDash.click();
+            return;
+        }
         const goHist = () => { try { if (window.Sales && Sales.setSubTab) Sales.setSubTab('sales-historico'); } catch (e) {} };
         const mi = document.querySelector('.menu-item[data-section="sales"]');
         if (mi && !this.sectionBlocked('sales')) {
