@@ -30815,28 +30815,28 @@ ${container.innerHTML}
                     return ids[method];
                 },
 
-                // Chamado quando a ENTRADA muda
+                // Entrada digitada -> retirada = total − entrada (automático)
                 retirada(method) {
                     const cfg = this._cfgPagto(method); if (!cfg) return;
                     const total   = state.currentSale.total || 0;
                     const entrada = Utils.parseMoney(document.getElementById(cfg.entrada)?.value) || 0;
                     const dispEl  = document.getElementById(cfg.display);
                     if (dispEl) {
-                        if (entrada <= 0.01) dispEl.dataset.manual = '';   // sem entrada: volta ao automático
-                        if (dispEl.dataset.manual !== '1') {
-                            const sugerida = Math.max(0, total - entrada);
-                            if (dispEl.tagName === 'INPUT') dispEl.value = this.fmt(sugerida);
-                            else dispEl.textContent = this.fmt(sugerida);
-                        }
+                        const restante = Math.max(0, total - entrada);
+                        if (dispEl.tagName === 'INPUT') dispEl.value = this.fmt(restante);
+                        else dispEl.textContent = this.fmt(restante);
                     }
                     this._avisoPagamento(method);
                 },
 
-                // Chamado quando a RETIRADA é digitada: grava o valor e NÃO mexe na entrada
+                // Retirada digitada -> entrada = total − retirada (automático)
                 retiradaToEntrada(method) {
                     const cfg = this._cfgPagto(method); if (!cfg) return;
-                    const dispEl = document.getElementById(cfg.display);
-                    if (dispEl) dispEl.dataset.manual = '1';
+                    const total    = state.currentSale.total || 0;
+                    const dispEl   = document.getElementById(cfg.display);
+                    const retirada = Utils.parseMoney(dispEl ? (dispEl.tagName === 'INPUT' ? dispEl.value : dispEl.textContent) : 0) || 0;
+                    const entradaEl = document.getElementById(cfg.entrada);
+                    if (entradaEl) entradaEl.value = this.fmt(Math.max(0, total - retirada));
                     this._avisoPagamento(method);
                 },
 
@@ -33496,11 +33496,7 @@ ${container.innerHTML}
                         const entradaEl  = document.getElementById(entradaIds[method]);
                         const entradaVal = entradaEl ? (Utils.parseMoney(entradaEl.value) || 0) : 0;
                         const totalFinal = state.currentSale.total || 0;
-                        // ✅ FIX: respeita a retirada digitada pelo vendedor (antes sempre total − entrada)
-                        const retDispEl = document.getElementById(({ pix:'pixRetirada', cash:'cashRetirada', debit:'debitRetirada', credit:'creditRetirada' })[method]);
-                        const retiradaVal = (retDispEl && retDispEl.dataset.manual === '1')
-                            ? Math.max(0, Utils.parseMoney(retDispEl.value) || 0)
-                            : Math.max(0, totalFinal - entradaVal);
+                        const retiradaVal = Math.max(0, totalFinal - entradaVal);
                         // FIX BUG PIX-RETIRADA: condição anterior "entradaVal > 0.01" impedia de salvar
                         // retiradaValue quando entrada=0 (100% na retirada). Corrigido para verificar
                         // apenas se há saldo restante, independente de ter entrada ou não.
