@@ -14362,7 +14362,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                             if (!ru || !ru.username) return;
                             const delTs = _pendingUserDeletions[ru.username];
                             // Deletado localmente após a última edição remota → não readiciona
-                            if (delTs && new Date(delTs).getTime() > new Date(ru._updatedAt || remoteTs || 0).getTime()) {
+                            if (delTs && new Date(delTs).getTime() > new Date(ru._updatedAt || 0).getTime()) {
                                 delete merged[ru.username];
                                 return;
                             }
@@ -14370,7 +14370,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                             if (!lu) {
                                 merged[ru.username] = ru;
                             } else {
-                                const rd = new Date(ru._updatedAt || remoteTs || 0).getTime();
+                                const rd = new Date(ru._updatedAt || 0).getTime();
                                 const ld = new Date(lu._updatedAt || 0).getTime();
                                 if (rd > ld) merged[ru.username] = ru;
                             }
@@ -15777,20 +15777,51 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
 
             // ── Supabase: push/pull COMPLETOS ──────────────────────────────────
             async function _supabaseFullPush(storeId) {
+                // ✅ FIX SYNC USUÁRIOS (pré-merge Supabase): só baixa o snapshot da
+                // nuvem quando ELE MUDOU desde a última leitura deste aparelho (mesma
+                // impressão digital do pull). Assim não há tráfego extra no caso comum,
+                // e um aparelho com dados antigos nunca regrava por cima de alterações
+                // de outros (usuários, status, lojas) — igual ao pré-merge do Drive.
+                try {
+                    const fpKey = _lsFullPullFingerprintKey('supabase');
+                    const { data: meta } = await _sbClient.from('docs')
+                        .select('updated_at')
+                        .eq('store_id', storeId).eq('collection', '_cloudsync').eq('doc_id', 'snapshot')
+                        .maybeSingle();
+                    if (meta && meta.updated_at && meta.updated_at !== localStorage.getItem(fpKey)) {
+                        const { data: pre } = await _sbClient.from('docs')
+                            .select('data,updated_at')
+                            .eq('store_id', storeId).eq('collection', '_cloudsync').eq('doc_id', 'snapshot')
+                            .maybeSingle();
+                        if (pre && pre.data) {
+                            const preRemote = await _decodeSyncSnapshot(pre.data);
+                            await _withSyncLock('cloud:supabasePush-premerge', () => _applyCloudData(preRemote, true));
+                            if (pre.updated_at) localStorage.setItem(fpKey, pre.updated_at);
+                        }
+                    }
+                } catch(_preErr) {
+                    console.warn('[CloudSync] pré-merge Supabase falhou — seguindo só com dados locais:', _preErr && _preErr.message);
+                }
                 const payload = _collectAllData();
                 // ── Compressão (aprovada): tenta comprimir o snapshot antes
                 // de enviar. Se falhar/não suportado, envia cru (formato
                 // antigo) — _supabaseFullPull/_sbSubscribeRealtime leem os dois.
                 const gz = await _gzipStringToBase64(JSON.stringify(payload));
                 const dataToSend = gz ? { _gz: 1, b: gz } : payload;
-                const { error } = await _sbClient.from('docs').upsert({
+                const { data: _upRes, error } = await _sbClient.from('docs').upsert({
                     store_id:   storeId,
                     collection: '_cloudsync',
                     doc_id:     'snapshot',
                     data:       dataToSend,
                     updated_at: new Date().toISOString()
-                }, { onConflict: 'store_id,collection,doc_id' });
+                }, { onConflict: 'store_id,collection,doc_id' }).select('updated_at');
                 if (error) throw error;
+                // Registra a versão que acabamos de gravar: o próximo push só precisa
+                // baixar a nuvem se outro aparelho tiver enviado depois disto.
+                try {
+                    const savedRow = Array.isArray(_upRes) ? _upRes[0] : null;
+                    if (savedRow && savedRow.updated_at) localStorage.setItem(_lsFullPullFingerprintKey('supabase'), savedRow.updated_at);
+                } catch(_fpErr) {}
                 _lastPushTime = Date.now();
             }
 
@@ -29108,6 +29139,7 @@ ${container.innerHTML}
         // ==================== USUÁRIOS ====================
         const Usuarios = {
             showAddModal() {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 document.getElementById('userModalTitle').innerText = 'Novo Usuário';
                 document.getElementById('userForm').reset();
                 document.getElementById('userPassword').required = true;
@@ -29118,6 +29150,7 @@ ${container.innerHTML}
             },
 
             async save() {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 const fullName = document.getElementById('userFullName').value.trim();
                 const username = document.getElementById('userName').value.trim().toLowerCase();
                 const password = document.getElementById('userPassword').value;
@@ -29176,6 +29209,7 @@ ${container.innerHTML}
             },
 
             async edit(username) {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 const users = await AuthSystem._loadUsers() || [];
                 const user = users.find(u => u.username === username);
                 if (!user) return;
@@ -29198,6 +29232,7 @@ ${container.innerHTML}
             },
 
             async delete(username) {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 if (username === 'admin') {
                     Toast.show('Não é possível excluir o administrador padrão', 'warning'); return;
                 }
@@ -39081,6 +39116,7 @@ try {
             },
 
             async mfaStart() {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 const username = this._mfaUser;
                 if (!username) return;
                 if (!(window.crypto && crypto.subtle)) { Toast.show('Este navegador não permite a verificação em duas etapas (precisa de conexão segura).', 'warning'); return; }
@@ -39144,6 +39180,7 @@ try {
             },
 
             async mfaDisable() {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 const r = await this._mfaPasswordOk('Desativar autenticador', 'Digite a senha deste usuário para confirmar.');
                 if (!r) return;
                 delete r.users[r.idx].totp;
@@ -39156,6 +39193,7 @@ try {
             },
 
             async mfaNewCodes() {
+                if (!Access.isAdmin()) { Toast.show('Apenas administradores podem alterar usuários', 'warning'); return; }
                 const r = await this._mfaPasswordOk('Novos códigos de recuperação', 'Os códigos antigos deixam de valer. Digite a senha deste usuário para confirmar.');
                 if (!r) return;
                 const u = r.users[r.idx];
