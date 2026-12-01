@@ -24905,6 +24905,70 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 return produtos;
             },
 
+            // ✅ LEITOR BRASLAB CLUB (tabela promocional de dezembro/2026): usa a coluna "Sem A.R.".
+            // Linhas quebradas (nome e preço em linhas diferentes) são juntadas pelo código do produto.
+            // Itens sem preço "Sem A.R." (só tratamento) ficam de fora. Markup inicial 2,50 só para categorias novas.
+            miaParseBraslabClub(texto) {
+      const parseNum = s => parseFloat(String(s).replace(/[^\d,]/g, '').replace(',', '.')) || 0;
+      const isPreco = t => /^R\$\s*[\d.]+,\d{2}$/.test(t) || t === '-';
+      // separa colunas: 2+ espaços, e também antes de "R$" e de "-" isolado (extração com espaço simples)
+      const tokens = l => l.replace(/\s+(R\$)/g, '  $1').replace(/\s+(-)(?=\s|$)/g, '  $1').trim().split(/\s{2,}/).filter(Boolean);
+      const isCod = l => /^\s*\d{3,6}(\s|$)/.test(l);
+      const isGrupo = l => /^\s*Lentes\s+\S/.test(l) && !/R\$/.test(l) && !/\d{3,}/.test(l);
+      const isCabecalho = l => /C[óo]d\.?\s*Web|Sem\s+A\.?R|Disponibilidade|^\s*Produto\b|^\s*Valor\b|Valores (em|válidos)|Exclusivo para|Braslab Club|^\s*Legenda:/i.test(l);
+      const isSubtitulo = l => /^\s*(Multi C\.O\. (Pro HD|Pro|Select)|Multifocais.*|Stellest|Lentes.*)\s*$/i.test(l);
+      const isCaixaAlta = l => l.trim() === l.trim().toUpperCase() && /[A-ZÀ-Ú]/.test(l) && !/\d/.test(l);
+      const isDisp = l => /^\s*[-+]?\s*\d/.test(l) && !/[A-Za-zÀ-ú]{2,}/.test(l.replace(/cil|ad/g, ''));
+
+      const produtos = [], vistos = new Set();
+      let grupo = '', prefixo = [], pend = null;
+
+      function finalizar(p) {
+        const nome = p.partes.join(' ').replace(/\s+/g, ' ').trim().substring(0, 100);
+        if (!nome || !p.precos.length || p.precos[0] === '-') return;     // sem Sem A.R. para este item
+        const custo = parseNum(p.precos[0]);
+        if (!(custo > 0) || vistos.has(p.codigo)) return;
+        let categoria;
+        if (/stellest/i.test(nome)) categoria = 'Stellest';
+        else if (/multi c\.?o\.? pro hd/i.test(nome)) categoria = 'Multifocais C.O. Pro HD';
+        else if (/multi c\.?o\.? pro/i.test(nome)) categoria = 'Multifocais C.O. Pro';
+        else if (/multi c\.?o\.? select/i.test(nome)) categoria = 'Multifocais C.O. Select';
+        else if (/^VS\b/i.test(nome) || /visão simples|visao simples/i.test(grupo)) categoria = 'Visão Simples Surf';
+        else if (/precise|espace/i.test(nome) || /multifocal/i.test(grupo)) categoria = 'Multifocais Digitais';
+        else categoria = 'Lentes Acabadas';
+        vistos.add(p.codigo);
+        produtos.push({ codigo: p.codigo, nome, categoria, custo, laboratorio: 'brasprecios' });
+      }
+
+      for (const raw of texto.split('\n')) {
+        const l = raw.replace(/\s+$/, '');
+        if (!l.trim()) continue;
+        if (isCabecalho(l)) continue;
+        if (isGrupo(l)) { if (pend) pend = null; prefixo = []; grupo = l.trim(); continue; }
+        if (isCod(l)) {
+          const toks = tokens(l);
+          const codigo = toks[0].trim();
+          const precos = toks.filter(isPreco);
+          const nomeCod = toks.slice(1).filter(t => !isPreco(t) && !/^[-+]?\s*\d/.test(t)).join(' ').trim();
+          pend = { codigo, partes: [...prefixo, nomeCod].filter(Boolean), precos };
+          prefixo = [];
+          if (precos.length) { finalizar(pend); pend = null; }
+          continue;
+        }
+        const toks = tokens(l);
+        if (toks.some(isPreco)) {                         // linha só de preços: fecha o produto pendente
+          if (pend) { pend.precos = toks.filter(isPreco); finalizar(pend); pend = null; }
+          continue;
+        }
+        const t = l.trim();
+        if (isSubtitulo(t) || isCaixaAlta(t) || isDisp(l)) continue;
+        if (pend) pend.partes.push(t); else prefixo.push(t);
+      }
+                const mkBras = (this.miaCfg().markup.brasprecios = this.miaCfg().markup.brasprecios || {});
+                produtos.forEach(p => { if (mkBras[p.categoria] == null) mkBras[p.categoria] = 2.50; });
+                return produtos;
+            },
+
             miaParseBrasprecios(texto) {
                 const produtos = [];
                 let linhas = texto.split('\n');
@@ -25293,7 +25357,9 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                             if (!pr.length) pr = this.miaParseTechVantagens(texto);
                         }
                         else if (this._miaLabDetectado === 'brasprecios') {
-                            pr = this.miaParseBraspreciosCO(this._miaPaginasPos);
+                            // ✅ Tabela Braslab Club (promoção de dezembro): leitor próprio. Outras tabelas Braspreços seguem o leitor antigo.
+                            if (/braslab club|exclusivo para membros/i.test(texto)) pr = this.miaParseBraslabClub(texto);
+                            if (!pr.length) pr = this.miaParseBraspreciosCO(this._miaPaginasPos);
                             if (!pr.length) pr = this.miaParseBrasprecios(texto);
                         }
                         else if (this._miaLabDetectado === 'johnson-acuvue') pr = this.miaParseAcuvue(texto);
