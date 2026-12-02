@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>021220261041</strong></span>
+                                    <span>versão <strong>021220261648</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35565,15 +35565,18 @@ ${container.innerHTML}
         swReg = reg;
         window._swReg = reg; // exposto globalmente para uso pelo LocalFirst (Background Sync)
         console.log('[PWA] SW registrado:', reg.scope);
-        reg.addEventListener('updatefound', function() {
-          var nw = reg.installing;
-          nw.addEventListener('statechange', function() {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              document.getElementById('pwa-update-toast').classList.add('visible');
-            }
-          });
+        // Atualização automática: a nova versão assume sozinha e a tela recarrega.
+        // Só recarrega quando não há janela aberta nem campo sendo digitado (não perde dados).
+        navigator.serviceWorker.addEventListener('controllerchange', function() {
+          try { sessionStorage.setItem('omv_atualizado', '1'); } catch(_e) {}
+          var tentar = function() {
+            var ativo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+            var aberto = document.querySelector('.modal.active, .twofa-ov, div[style*="z-index:99999"], div[style*="z-index: 99999"]');
+            if (ativo || aberto) { setTimeout(tentar, 3000); return; }
+            location.reload();
+          };
+          tentar();
         });
-        navigator.serviceWorker.addEventListener('controllerchange', function() { location.reload(); });
 
         // Recebe mensagem do SW para disparar sync em background
         navigator.serviceWorker.addEventListener('message', function(e) {
@@ -35586,6 +35589,18 @@ ${container.innerHTML}
       }).catch(function(e){ console.warn('[PWA] SW falhou:', e); });
     });
   }
+
+  // Aviso depois da atualização automática
+  try {
+    if (sessionStorage.getItem('omv_atualizado') === '1') {
+      sessionStorage.removeItem('omv_atualizado');
+      window.addEventListener('load', function() {
+        setTimeout(function() {
+          if (window.Toast) Toast.show('✅ Sistema atualizado para a versão mais recente', 'success', 6000);
+        }, 1500);
+      });
+    }
+  } catch(_e) {}
 
   document.getElementById('pwa-update-btn').addEventListener('click', function() {
     if (swReg && swReg.waiting) swReg.waiting.postMessage({type:'SKIP_WAITING'});

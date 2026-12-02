@@ -10,13 +10,14 @@
 //  Os dados continuam no IndexedDB do aparelho (não passam por aqui).
 // ═══════════════════════════════════════════════════════════════════════
 
-const VERSAO = 'v021220261041';                       // troque ao publicar (ou use o carimbo)
+const VERSAO = 'v021220261648';                       // troque ao publicar (ou use o carimbo)
 const CACHE_CASCA = 'omv-casca-' + VERSAO;
 const CACHE_CDN   = 'omv-cdn-' + VERSAO;
 const TEMPO_REDE_MS = 4000;                // sem resposta em 4 s → usa a cópia
 const HOSTS_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (event) => {
+    // Ativa sozinho: a nova versão entra logo; o app recarrega com aviso de atualização.
     self.skipWaiting();
     // Tenta guardar a casca já na instalação; se estiver offline, guarda na primeira abertura.
     event.waitUntil(
@@ -24,6 +25,11 @@ self.addEventListener('install', (event) => {
             .then((c) => c.add(self.registration.scope))
             .catch(() => {})
     );
+});
+
+// O app envia SKIP_WAITING quando o usuário toca em "Atualizar"
+self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
