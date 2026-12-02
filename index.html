@@ -24498,6 +24498,10 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 if (!c.markup) c.markup = {};
                 if (!c.markup['natural-vision']) c.markup['natural-vision'] = { 'Lentes de Contato': 2.00 };
                 if (!c.markup['johnson-acuvue']) c.markup['johnson-acuvue'] = { 'Lentes de Contato': 2.00 };
+                // Braslab: categorias por marca (VisionDT / Essilor / Stellest) que aparecem no Braslab Club
+                if (!c.markup['brasprecios']) c.markup['brasprecios'] = {};
+                const _bp = { 'Lentes Acabadas VisionDT': 2.20, 'Lentes Acabadas Essilor': 2.30, 'Visão Simples Surf Essilor': 2.50, 'Multifocais Essilor': 2.80, 'Lentes Stellest': 2.00 };
+                Object.keys(_bp).forEach(k => { if (c.markup['brasprecios'][k] == null) c.markup['brasprecios'][k] = _bp[k]; });
                 return c;
             },
 
@@ -24626,21 +24630,22 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     .trim();
             },
 
-            miaDetectarLaboratorio(texto) {
-                const t = texto.toLowerCase();
-                if (t.includes('tech vantagens') || t.includes('labtechnopark')) return 'tech-vantagens';
-                if (t.includes('brasprecos') || t.includes('braslab')) return 'brasprecios';
-                if (t.includes('sygma')) return 'sygma';
-                if (t.includes('visco') || t.includes('grupovisco') || t.includes('soluções ópticas')) return 'visco';
-                // ✅ FIX DETECÇÃO-BRASPREÇOS (achado testando com o PDF real): o
-                // logo "BRASPREÇOS" e o rodapé (telefone/site/Instagram) são
-                // IMAGEM no PDF, não texto — então "brasprecos"/"braslab" nunca
-                // aparecem de verdade no texto extraído, e esse laboratório
-                // sempre caía no genérico. Detecta agora por frases que são
-                // texto de verdade e são específicas dessa tabela.
-                if (t.includes('multi c.o.') || t.includes('lentes c.o.')) return 'brasprecios';
-                if (t.includes('valores em pares e reais') || t.includes('incluir o antirreflexo no ato do pedido') || t.includes('c.o. a.r.')) return 'brasprecios';
-                return 'generico';
+            miaDetectarLaboratorio(texto, nomeArquivo) {
+                // Pontuação: cada pista soma pontos ao laboratório; vale também para tabelas de CLUBE / VANTAGENS
+                // (ex.: "Braslab Club", "Tech Vantagens"). O nome do arquivo também conta.
+                const t = String(texto || '').toLowerCase() + ' \n ' + String(nomeArquivo || '').toLowerCase();
+                const pts = { 'tech-vantagens': 0, 'brasprecios': 0, 'sygma': 0, 'visco': 0 };
+                const has = (re, lab, n) => { if (re.test(t)) pts[lab] += n; };
+                has(/tech\s*vantagens|labtechnopark|technopark/, 'tech-vantagens', 5);
+                has(/pro\s*design/, 'tech-vantagens', 1);
+                has(/brasprecos|braspre[cç]os|braslab|braslaboptical/, 'brasprecios', 5);
+                has(/braslab\s*club/, 'brasprecios', 3);
+                has(/multi c\.o\.|lentes c\.o\./, 'brasprecios', 3);
+                has(/valores em pares e (em )?reais|incluir o antirreflexo no ato do pedido|c\.o\. a\.r\./, 'brasprecios', 3);
+                has(/sygma/, 'sygma', 5);
+                has(/grupovisco|grupo visco|visco\b|soluções ópticas/, 'visco', 5);
+                const ord = Object.keys(pts).sort((x, y) => pts[y] - pts[x]);
+                return pts[ord[0]] > 0 ? ord[0] : 'generico';
             },
 
             // ── Tech Vantagens por COLUNAS (posição no PDF): VALOR = sem AR; AR Premium / Trio Easy Clean /
@@ -24957,6 +24962,277 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 return produtos;
             },
 
+            // ══════════════════════════════════════════════════════════════
+            // BRASLAB (inclui BRASLAB CLUB, tabelas C.O., VisionDT e Essilor):
+            // leitor por COLUNAS, com categoria correta por seção/marca e
+            // conferência ponto a ponto. Títulos em caixa mista também funcionam.
+            // ══════════════════════════════════════════════════════════════
+            _miaCategoriaBraslab(nome, secao) {
+                const sem = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+                const N = sem(nome), S = sem(secao);
+                if (/STELLEST/.test(N)) return 'Lentes Stellest';
+                if (/^VDT\b|VISIONDT|VISION DT/.test(N)) return 'Lentes Acabadas VisionDT';
+                const ess = /KODAK|ORMA|AIRWEAR|STYLIS|CRIZAL|ESSILOR|ESPACE|VARILUX/.test(N);
+                let tipo;
+                if (/ACABADA/.test(S)) tipo = 'acab';
+                else if (/MULTIFOCA/.test(S)) tipo = 'multi';
+                else if (/SURFA|VISAO SIMPLES/.test(S)) tipo = 'vs';
+                else if (/\bMULTI\b|PRECISE|ESPACE|VARILUX|PROGRESS/.test(N)) tipo = 'multi';
+                else if (/^VS\b|VISAO SIMPLES/.test(N)) tipo = 'vs';
+                else tipo = 'acab';
+                if (ess) return tipo === 'acab' ? 'Lentes Acabadas Essilor' : (tipo === 'vs' ? 'Visão Simples Surf Essilor' : 'Multifocais Essilor');
+                if (tipo === 'acab') return 'Lentes Acabadas';
+                if (tipo === 'vs') return 'Visão Simples Surf';
+                if (/PRO\s*HD/.test(N)) return 'Multifocais C.O. Pro HD';
+                if (/SELECT/.test(N)) return 'Multifocais C.O. Select';
+                if (/\bPRO\b/.test(N)) return 'Multifocais C.O. Pro';
+                return 'Multifocais Digitais';
+            },
+
+            _miaColunasBraslab(hdr) {
+                const h = String(hdr || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+                if (/CRIZAL EASY PRO/.test(h)) return ['SEM A.R.', 'NO REFLEX', 'CRIZAL ROCK', 'CRIZAL EASY PRO'];
+                if (/TRIO EASY/.test(h)) return ['SEM A.R.', 'CRIZAL ROCK', 'TRIO EASY CLEAN UV'];
+                if (/HIPERCLEAN/.test(h)) return ['SEM A.R.', 'A.R. C.O. CLEAN', 'HIPERCLEAN SHA'];
+                if (/COM A\.?R/.test(h)) return ['COM A.R.'];
+                if (/CRIZAL ROCK/.test(h)) return ['CRIZAL ROCK'];
+                return ['VALOR'];
+            },
+
+            miaParseBraslabTabelas(paginas) {
+                try {
+                    if (!paginas || !paginas.length) return [];
+                    const META = {
+                        'SEM A.R.': { suf: '', rot: '' }, 'VALOR': { suf: '', rot: '' }, 'COM A.R.': { suf: '', rot: 'COM AR' },
+                        'A.R. C.O. CLEAN': { suf: '-AR', rot: 'AR C.O. CLEAN', ar: true },
+                        'HIPERCLEAN SHA': { suf: '-HIPERCLEAN', rot: 'HIPERCLEAN SHA' },
+                        'NO REFLEX': { suf: '-NOREFLEX', rot: 'NO REFLEX', ar: true },
+                        'CRIZAL ROCK': { suf: '-CRIZALROCK', rot: 'CRIZAL ROCK', ar: true },
+                        'CRIZAL EASY PRO': { suf: '-CRIZALEASYPRO', rot: 'CRIZAL EASY PRO' },
+                        'TRIO EASY CLEAN UV': { suf: '-TRIO', rot: 'TRIO EASY CLEAN UV' }
+                    };
+                    const PRECO = /^\d{1,3}(?:\.\d{3})*,\d{2}$/;
+                    const up = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+                    const tabelas = []; let cur = null;
+                    const avisos = [];
+                    const conf = { linhas: 0, semPreco: [], paginas: paginas.length };
+
+                    paginas.forEach((linhas, pi) => {
+                        // 1) itens da página (separa "R$ x R$ y" e "12345 Nome" quando o PDF junta tudo num item só)
+                        let its = [];
+                        (linhas || []).forEach(l => (l.items || []).forEach(i => {
+                            const s = String(i.str || '').trim(); if (!s) return;
+                            const w = i.w || 0;
+                            const nP = (s.match(/R\$\s*\d/g) || []).length;
+                            if (nP > 1) {
+                                const re = /R\$\s*\d{1,3}(?:\.\d{3})*,\d{2}/g; let m;
+                                while ((m = re.exec(s)) !== null) its.push({ s: m[0], x: i.x + (w ? w * m.index / s.length : 0), y: i.y });
+                                return;
+                            }
+                            const mc = /^(\d{3,6})\s+([A-Za-zÀ-ú].*)$/.exec(s);
+                            if (mc) { its.push({ s: mc[1], x: i.x, y: i.y }); its.push({ s: mc[2], x: i.x + (w ? Math.min(w * 0.15, 40) : 30), y: i.y }); return; }
+                            its.push({ s, x: i.x, y: i.y });
+                        }));
+                        // 2) linhas visuais (tolerância 4,5pt) — ignora texto lateral rotacionado (fica à direita das colunas de preço)
+                        const precoTokens = items => {
+                            const out = [];
+                            for (let k = 0; k < items.length; k++) {
+                                const s = items[k].s; let m;
+                                if ((m = /^R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})$/.exec(s))) out.push({ v: this.miaParseNumero(m[1]), x: items[k].x, idx: k });
+                                else if (s === 'R$' && items[k + 1] && PRECO.test(items[k + 1].s)) { out.push({ v: this.miaParseNumero(items[k + 1].s), x: items[k].x, idx: k }); k++; }
+                                else if (PRECO.test(s)) out.push({ v: this.miaParseNumero(s), x: items[k].x - 12, idx: k });
+                            }
+                            return out;
+                        };
+                        const maxPx = Math.max(-1, ...precoTokens(its.slice().sort((a, b) => a.x - b.x)).map(t => t.x));
+                        if (maxPx > 0) its = its.filter(i => i.x <= maxPx + 55);
+                        const rows = [];
+                        its.sort((a, b) => b.y - a.y).forEach(i => { const r = rows.find(r => Math.abs(r.y - i.y) <= 4.5); if (r) r.items.push(i); else rows.push({ y: i.y, items: [i] }); });
+                        rows.forEach(r => r.items.sort((a, b) => a.x - b.x));
+                        rows.sort((a, b) => b.y - a.y);
+
+                        const dadosPag = [], textos = [], soPrecos = [];
+                        rows.forEach(r => {
+                            const texto = r.items.map(i => i.s).join(' ');
+                            const t = up(texto);
+                            const toks = precoTokens(r.items);
+                            const isCode = /^\d{3,6}$/.test(r.items[0].s) && r.items.length >= 2;
+                            if (!isCode) {
+                                if (!toks.length) {
+                                    if (/LENTES (ACABADAS|VISAO SIMPLES|MULTIFOCAIS|STELLEST)|VISAO SIMPLES SURFACADAS/.test(t) && t.length < 80) {
+                                        cur = { secao: texto, hdr: '', rows: [], aberta: true, pagina: pi + 1 }; tabelas.push(cur); return;
+                                    }
+                                    if (cur && cur.aberta) cur.hdr += ' ' + t;
+                                    if (cur) {
+                                        if (/^(INCOLOR|ANTIRREFLEXO|FILTRO DE LUZ AZUL|FOTOSSENSIVEL)$/.test(t)) { cur.grupo = texto.trim(); return; }
+                                        if (/^MULTI C\.?O\.? (PRO HD|PRO|SELECT)$/.test(t)) { cur.sub = texto.trim(); return; }
+                                    }
+                                    if (cur && !cur.aberta) textos.push({ y: r.y, x: r.items[0].x, texto: texto.trim(), t });
+                                } else soPrecos.push({ y: r.y, toks: toks.map(tk => ({ v: tk.v, x: tk.x })), items: r.items });
+                                return;
+                            }
+                            if (!cur) { cur = { secao: '', hdr: '', rows: [], aberta: true, pagina: pi + 1 }; tabelas.push(cur); }
+                            cur.aberta = false;
+                            conf.linhas++;
+                            const nomeBruto = r.items.slice(1, toks.length ? toks[0].idx : r.items.length).filter(i => i.s !== '-').map(i => i.s).join(' ');
+                            const reg = { codigo: r.items[0].s, nomeBruto, y: r.y, xCod: r.items[0].x, grupo: cur.grupo || '', sub: cur.sub || '', pagina: pi + 1, toks: toks.map(tk => ({ v: tk.v, x: tk.x })), tab: cur };
+                            dadosPag.push(reg);
+                        });
+                        // linhas só de preço → ligam na linha com código sem preço mais próxima
+                        soPrecos.forEach(sp => {
+                            const alvo = dadosPag.filter(d => !d.toks.length && Math.abs(d.y - sp.y) <= 9).sort((a, b) => Math.abs(a.y - sp.y) - Math.abs(b.y - sp.y))[0];
+                            if (alvo) alvo.toks = sp.toks;
+                        });
+                        // linhas só de texto (nome quebrado em 2 linhas) → ligam na linha de código mais próxima
+                        const extras = new Map();
+                        textos.forEach(tx => {
+                            if (/LENTES|LEGENDA|VALORES|EXCLUSIVO|PRODUTO|COD\. WEB|VALIDOS|BRASLAB/.test(tx.t) || tx.t.length > 40) return;
+                            const alvo = dadosPag.filter(d => Math.abs(d.y - tx.y) <= 9 && tx.x > d.xCod + 15).sort((a, b) => Math.abs(a.y - tx.y) - Math.abs(b.y - tx.y))[0];
+                            if (!alvo) return;
+                            if (!extras.has(alvo)) extras.set(alvo, []);
+                            extras.get(alvo).push(tx);
+                        });
+                        dadosPag.forEach(d => {
+                            const ex = extras.get(d) || [];
+                            const acima = ex.filter(e => e.y > d.y + 1).sort((a, b) => b.y - a.y).map(e => e.texto);
+                            const abaixo = ex.filter(e => e.y <= d.y + 1).sort((a, b) => b.y - a.y).map(e => e.texto);
+                            d.nomeBruto = [...acima, d.nomeBruto, ...abaixo].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+                            if (d.toks.length) d.tab.rows.push(d); else conf.semPreco.push(d.codigo);
+                        });
+                    });
+
+                    // 3) pass 2: colunas de cada tabela e geração dos produtos
+                    const todos = [], baseUsada = {};
+                    tabelas.forEach(tab => {
+                        if (!tab.rows.length) return;
+                        const labels = this._miaColunasBraslab(tab.hdr);
+                        const xs = []; tab.rows.forEach(r => r.toks.forEach(tk => xs.push(tk.x))); xs.sort((a, b) => a - b);
+                        const anchors = [];
+                        xs.forEach(x => { const a = anchors[anchors.length - 1]; if (a && x - a.max <= 22) { a.max = x; a.xs.push(x); } else anchors.push({ max: x, xs: [x] }); });
+                        anchors.forEach(a => { a.cx = a.xs.reduce((p, q) => p + q, 0) / a.xs.length; });
+                        if (anchors.length !== labels.length) avisos.push(`Tabela da pág. ${tab.pagina} (${Utils.sanitizeHTML(String(tab.secao).trim().substring(0, 40))}): achei ${anchors.length} coluna(s) de preço, mas o cabeçalho indica ${labels.length}. <b>Confira as colunas na prévia.</b>`);
+                        const ehPrim = (i) => i === 0 || (!!(META[labels[i]] || {}).ar && !labels.slice(0, i).some((l, j) => j > 0 && (META[l] || {}).ar));
+                        tab.rows.forEach(r => {
+                            let nomeBase = String(r.nomeBruto || '').replace(/\s+/g, ' ')
+                                .replace(/\s+[-+]?\s*\d{1,2}(?:[.,]\d+)?\s+a\s+[-+]?\s*\d{1,2}.*$/i, '')
+                                .replace(/(\s*[-–])+\s*$/, '').trim().substring(0, 100);
+                            if (!nomeBase) { avisos.push(`Código <b>${r.codigo}</b> (pág. ${r.pagina}) sem nome legível — conferir.`); return; }
+                            const porCol = {};
+                            r.toks.forEach(tk => {
+                                let bi = 0, bd = 1e9; anchors.forEach((a, n) => { const d = Math.abs(a.cx - tk.x); if (d < bd) { bd = d; bi = n; } });
+                                const li = Math.min(bi, labels.length - 1);
+                                if (porCol[li] == null && tk.v > 0 && tk.v < 50000) porCol[li] = tk.v;
+                            });
+                            const idxs = Object.keys(porCol).map(Number).sort((a, b) => a - b);
+                            if (!idxs.length) return;
+                            const temPrim = idxs.some(ehPrim);
+                            // consistência: com A.R. não pode custar menos que sem A.R.
+                            if (porCol[0] != null && idxs.length > 1) idxs.slice(1).forEach(i => { if (porCol[i] < porCol[0] - 0.009 && !/NO REFLEX/.test(labels[i])) avisos.push(`Código <b>${r.codigo}</b>: coluna ${labels[i]} (R$ ${porCol[i].toFixed(2).replace('.', ',')}) menor que Sem A.R. (R$ ${porCol[0].toFixed(2).replace('.', ',')}) — conferir no PDF.`); });
+                            let base = r.codigo;
+                            if (baseUsada[base]) { avisos.push(`Código <b>${base}</b> aparece mais de uma vez no PDF (${Utils.sanitizeHTML(nomeBase.substring(0, 40))}) — o repetido virou <b>${base}-${baseUsada[base] + 1}</b>.`); base = base + '-' + (baseUsada[base] + 1); }
+                            baseUsada[r.codigo] = (baseUsada[r.codigo] || 0) + 1;
+                            const sec = tab.secao + ' ' + (r.sub || '');
+                            const categoria = this._miaCategoriaBraslab(nomeBase, tab.secao);
+                            idxs.forEach((i, k) => {
+                                const m = META[labels[i]] || { suf: '-C' + i, rot: labels[i] };
+                                const unica = labels.length === 1;
+                                const suf = unica ? '' : m.suf;
+                                const rot = unica ? (labels[i] === 'COM A.R.' ? 'COM AR' : '') : m.rot;
+                                const prim = ehPrim(i) || (!temPrim && k === 0);
+                                todos.push({ codigo: base + suf, base, col: i, nome: (nomeBase + (rot ? ' - ' + rot : '')).substring(0, 100), categoria, custo: porCol[i], laboratorio: 'brasprecios', extra: !prim, grupo: r.grupo, pagina: r.pagina });
+                            });
+                        });
+                    });
+                    if (todos.filter(p => !p.extra).length < 5) return [];
+                    if (conf.semPreco.length) avisos.push(`Código(s) sem preço lido(s): <b>${conf.semPreco.slice(0, 10).join(', ')}</b> — conferir no PDF.`);
+                    conf.produtos = todos.filter(p => !p.extra).length;
+                    this._miaConferenciaLeitor = conf;
+                    this._miaTodosProdutos = todos;
+                    this._miaAvisos = avisos;
+                    return todos.filter(p => !p.extra);
+                } catch (e) {
+                    console.error('[MarkupIA] leitor Braslab por colunas falhou, usando o leitor antigo:', e);
+                    this._miaTodosProdutos = null; this._miaAvisos = [];
+                    return [];
+                }
+            },
+
+
+            // ── Campanha/validade impressa no PDF (ex.: "Valores válidos de 01/12/2026 a 31/12/2026" do Braslab Club)
+            _miaCampanhaDoTexto(texto) {
+                const t = String(texto || '');
+                if (!/valores\s+v[aá]lidos/i.test(t)) return null;
+                const m = /(\d{2}\/\d{2}\/\d{4})\s+a\s+(\d{2}\/\d{2}\/\d{4})/.exec(t);   // 1ª faixa de datas do documento (cabeçalho da tabela)
+                if (!m) return null;
+                const club = /braslab\s*club/i.test(t);
+                const reg = /m[eé]dia\s+de\s+faturamento.*?meses/i.exec(t.replace(/\s+/g, ' '));
+                return { nome: club ? 'Braslab Club' : 'Tabela promocional', inicio: this._miaDataIA(m[1]), fim: this._miaDataIA(m[2]),
+                         regulamento: reg ? ('Exclusivo para clientes com ' + reg[0].replace(/^m[eé]dia/i, 'média').trim()).substring(0, 200) : (club ? 'Exclusivo para membros Braslab Club' : '') };
+            },
+
+            // ── Conferência automática (vale para QUALQUER laboratório): compara os códigos que aparecem
+            //    no texto do PDF (linha começando por código + preço) com os produtos que o leitor montou.
+            miaVerificarGeral(texto, produtos) {
+                try {
+                    const linhas = String(texto || '').split('\n');
+                    const vistos = new Set();
+                    linhas.forEach((l, i) => {
+                        const m = /^\s*([A-Z]{0,3}\d{3,6})\s+\S/.exec(l);
+                        if (!m) return;
+                        const prox = linhas[i + 1] || '';
+                        if (/R\$\s*\d/.test(l) || (/R\$\s*\d/.test(prox) && !/^\s*\d{3,6}\s/.test(prox))) vistos.add(m[1].toUpperCase());
+                    });
+                    if (vistos.size < 5) return [];
+                    const lidos = new Set();
+                    (this._miaTodosProdutos || produtos || []).forEach(p => { lidos.add(String(p.base || String(p.codigo).split('-')[0]).toUpperCase()); lidos.add(String(p.codigo).toUpperCase()); });
+                    const faltando = [...vistos].filter(c => !lidos.has(c));
+                    const ok = vistos.size - faltando.length;
+                    const out = [];
+                    out.push(`✔ <b>Conferência automática:</b> ${ok} de ${vistos.size} códigos com preço no PDF foram lidos (${Math.round(ok * 100 / vistos.size)}%).`);
+                    if (faltando.length) out.push(`Códigos que estão no PDF mas <b>não entraram</b>: ${faltando.slice(0, 15).join(', ')}${faltando.length > 15 ? ' …' : ''}. Use “Conferir com IA” abaixo para checar.`);
+                    return out;
+                } catch (e) { return []; }
+            },
+
+            // ── Conferência por IA (ponto a ponto): lê as páginas como imagem e compara código a código
+            //    com o que o leitor de texto extraiu. NÃO altera nada, só mostra as diferenças.
+            async miaConferirComIA() {
+                const box = document.getElementById('miaConferenciaIA');
+                const file = this._miaArquivoAtual;
+                if (!box) return;
+                if (!file) { box.innerHTML = '<div class="mia-warning">Envie o arquivo de novo para conferir.</div>'; return; }
+                const prog = (pct, txt) => { box.innerHTML = `<div class="mia-info">🤖 ${txt}</div>`; };
+                try {
+                    const r = await this.miaLerComIA(file, prog, { imagem: this._miaEhImagem(file), conferencia: true });
+                    if (!r || !r.produtos || !r.produtos.length) { box.innerHTML = `<div class="mia-warning">${(r && r.msg) || 'A IA não retornou produtos para comparar.'}</div>`; return; }
+                    // preço-base do leitor de texto: primeira coluna (menor índice) de cada código base
+                    const lidos = {};
+                    (this._miaTodosProdutos || this._miaProdutosProcessados || []).forEach(p => {
+                        const b = String(p.base || String(p.codigo).split('-')[0]);
+                        const col = p.col == null ? 0 : p.col;
+                        if (!lidos[b] || col < lidos[b].col) lidos[b] = { custo: p.custo, nome: p.nome, col };
+                    });
+                    const ia = {}; r.produtos.forEach(p => { const b = String(p.codigo).split('-')[0]; if (!ia[b]) ia[b] = p; });
+                    const diverg = [], soIA = [], soTexto = [];
+                    let iguais = 0;
+                    Object.keys(ia).forEach(c => {
+                        if (!lidos[c]) { soIA.push(ia[c]); return; }
+                        if (Math.abs(lidos[c].custo - ia[c].custo) > 0.009) diverg.push({ c, texto: lidos[c], ia: ia[c] }); else iguais++;
+                    });
+                    Object.keys(lidos).forEach(c => { if (!ia[c]) soTexto.push({ c, ...lidos[c] }); });
+                    const m = v => this.miaFormatMoney(v);
+                    const esc = v => Utils.sanitizeHTML(String(v || ''));
+                    let h = `<div class="${diverg.length || soIA.length ? 'mia-warning' : 'mia-success'}"><b>🤖 Conferência por IA:</b> ${iguais} código(s) com preço igual nos dois leitores` +
+                        `${diverg.length ? ` · <b>${diverg.length} com preço diferente</b>` : ''}${soIA.length ? ` · <b>${soIA.length} só a IA viu</b>` : ''}${soTexto.length ? ` · ${soTexto.length} só o leitor de texto viu` : ''}. Nada foi alterado.</div>`;
+                    if (diverg.length) h += '<div class="mia-table-wrap"><table class="mia-table"><thead><tr><th>Código</th><th>Produto</th><th>Leitor de texto</th><th>IA</th></tr></thead><tbody>' +
+                        diverg.slice(0, 40).map(d => `<tr class="mia-atualizado"><td><b>${esc(d.c)}</b></td><td>${esc(d.texto.nome)}</td><td>${m(d.texto.custo)}</td><td>${m(d.ia.custo)}</td></tr>`).join('') + '</tbody></table></div>';
+                    if (soIA.length) h += `<div style="font-size:.82rem;margin-top:8px;"><b>Só a IA viu:</b> ${soIA.slice(0, 20).map(p => esc(p.codigo) + ' (' + esc(p.nome).substring(0, 28) + ')').join(' · ')}</div>`;
+                    if (soTexto.length) h += `<div style="font-size:.82rem;margin-top:8px;"><b>Só o leitor de texto viu (a IA pode ter pulado):</b> ${soTexto.slice(0, 20).map(p => esc(p.c)).join(', ')}</div>`;
+                    box.innerHTML = h;
+                } catch (e) { console.error(e); box.innerHTML = `<div class="mia-warning">❌ Erro na conferência: ${esc2(e.message)}</div>`; }
+                function esc2(v) { return String(v || '').replace(/[<>]/g, ''); }
+            },
+
             // ✅ PARSER INTELIGENTE C.O. (Braspreços): reconhece a LINHA do produto de
             // cada bloco da página ("MULTI C.O." + "PRO HD" / "PRO"), pega código +
             // material/índice + valor, e expande o Photoguard 1.50 nas 6 cores usando
@@ -25247,8 +25523,10 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 produtos.forEach(p => {
                     const codNorm = this._normalizeSearch(p.codigo);
                     const existente = (state.products || []).find(pr => this._normalizeSearch(pr.code) === codNorm && codNorm);
+                    const catMudou = !!existente && p.categoria && p.categoria !== 'Lentes' && existente.category !== p.categoria;
                     if (!existente) novos.push(p);
-                    else if (Math.abs((existente.costPrice || 0) - p.custo) > 0.009) atualizados.push({ ...p, custoAnterior: existente.costPrice || 0, produtoExistente: existente });
+                    else if (Math.abs((existente.costPrice || 0) - p.custo) > 0.009) atualizados.push({ ...p, custoAnterior: existente.costPrice || 0, produtoExistente: existente, catAnterior: catMudou ? existente.category : '' });
+                    else if (catMudou) atualizados.push({ ...p, custoAnterior: existente.costPrice || 0, produtoExistente: existente, soCategoria: true, catAnterior: existente.category });
                     else iguais.push(p);
                 });
                 return { novos, atualizados, iguais };
@@ -25275,7 +25553,8 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     }
                     setProgress(40, 'Detectando laboratório...');
                     this._miaNomeArquivo = (file && file.name) || '';
-                    this._miaLabDetectado = ehImagem ? 'generico' : (this._miaEhNaturalVision(texto, this._miaNomeArquivo) ? 'natural-vision' : (this._miaEhAcuvue(texto, this._miaNomeArquivo) ? 'johnson-acuvue' : this.miaDetectarLaboratorio(texto)));
+                    this._miaArquivoAtual = file;
+                    this._miaLabDetectado = ehImagem ? 'generico' : (this._miaEhNaturalVision(texto, this._miaNomeArquivo) ? 'natural-vision' : (this._miaEhAcuvue(texto, this._miaNomeArquivo) ? 'johnson-acuvue' : this.miaDetectarLaboratorio(texto, this._miaNomeArquivo)));
                     let labInfo = this.miaGetLabInfo(this._miaLabDetectado);
                     this._miaLidoPorIA = false; this._miaMsgIA = '';
                     setProgress(60, ehImagem ? 'Preparando imagem...' : 'Extraindo produtos...');
@@ -25293,7 +25572,8 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                             if (!pr.length) pr = this.miaParseTechVantagens(texto);
                         }
                         else if (this._miaLabDetectado === 'brasprecios') {
-                            pr = this.miaParseBraspreciosCO(this._miaPaginasPos);
+                            pr = this.miaParseBraslabTabelas(this._miaPaginasPos);
+                            if (!pr.length) pr = this.miaParseBraspreciosCO(this._miaPaginasPos);
                             if (!pr.length) pr = this.miaParseBrasprecios(texto);
                         }
                         else if (this._miaLabDetectado === 'johnson-acuvue') pr = this.miaParseAcuvue(texto);
@@ -25302,7 +25582,14 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         else pr = this.miaParseGenerico(texto);
                         return pr;
                     };
+                    this._miaConferenciaLeitor = null;
                     let produtos = (ehImagem || pareceCampanha) ? [] : lerPorTexto();
+                    if (produtos.length && !ehImagem) {
+                        // validade impressa no PDF (ex.: Braslab Club 01/12 a 31/12) → trata como campanha com data de vencimento
+                        if (!this._miaCampanha) this._miaCampanha = this._miaCampanhaDoTexto(texto);
+                        const conf = this.miaVerificarGeral(texto, produtos);
+                        if (conf.length) this._miaAvisos = conf.concat(this._miaAvisos || []);
+                    }
                     // ✅ PLANO B (IA com visão): só roda se o leitor de texto acima NÃO achou nenhum
                     // produto (ex.: PDF cujo texto o pdf.js não consegue ler). Quando algum leitor
                     // funciona, esse bloco é ignorado e nada muda no comportamento anterior.
@@ -25360,13 +25647,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
             },
 
             _miaCategoriaIA(lab, nome, secao) {
-                if (lab === 'brasprecios') {
-                    if (/MULTI\s*C\.?O\.?\s*PRO\s*HD/i.test(nome)) return 'Multifocais C.O. Pro HD';
-                    if (/MULTI\s*C\.?O\.?\s*PRO/i.test(nome)) return 'Multifocais C.O. Pro';
-                    if (/MULTI\s*C\.?O\.?\s*SELECT/i.test(nome)) return 'Multifocais C.O. Select';
-                    if (/^VS\b/i.test(nome)) return 'Visão Simples Surf';
-                    return 'Lentes Acabadas';
-                }
+                if (lab === 'brasprecios') return this._miaCategoriaBraslab(nome, secao);
                 if (lab === 'tech-vantagens') return this._miaCategoriaTech(nome, secao);
                 return 'Lentes';
             },
@@ -25492,7 +25773,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const cfg = this.miaIACfg();
                 const oque = opts.imagem ? 'esta imagem' : 'esse PDF';
                 if (!cfg.key) return { produtos: [], msg: `⚠️ Para ler ${oque} preciso da <strong>chave da IA</strong>, que não está configurada. Cadastre em Configurações → Vision IA (API Key) e envie o arquivo de novo.` };
-                const aviso = opts.imagem
+                const aviso = opts.conferencia ? 'Vou usar a IA para CONFERIR, código a código, o que o leitor de texto extraiu.\n\nAs páginas serão enviadas ao provedor da IA configurada e há um pequeno custo. Nada será alterado no cadastro.\n\nContinuar?' : opts.imagem
                     ? 'Vou usar a IA para ler esta imagem.\n\nA imagem será enviada ao provedor da IA configurada e há um pequeno custo.\n\nContinuar?'
                     : opts.campanha
                         ? 'Este PDF parece um panfleto de campanha/oferta.\n\nPosso usar a IA para ler as páginas como imagem (mais preciso nesse formato). As páginas serão enviadas ao provedor da IA configurada e há um pequeno custo.\n\nContinuar? (Cancelar = tentar ler só pelo texto)'
@@ -25501,13 +25782,14 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const PROMPT = 'Você lê tabelas de preços e panfletos de laboratórios ópticos brasileiros. Extraia TODAS as linhas de produto da página. ' +
                     'Responda SOMENTE com JSON, sem texto extra: {"laboratorio":"brasprecios|tech-vantagens|sygma|visco|generico","campanha":null,"produtos":[{"codigo":"5431","nome":"MULTI C.O. PRO HD 1.50 CR","secao":"","custo":85.00,"sem_ar":0,"com_ar":0,"selo":""}]}. ' +
                     'Regras gerais: "codigo" = código do produto exatamente como impresso (pode ter letras, ex.: P2708A, P10305; na tabela Braspreços é a coluna Cód. Web; se houver dois códigos separados por "/", use o primeiro). ' +
+                    'Quando a tabela tiver várias colunas de preço (Sem A.R., A.R. C.O. Clean, Hiperclean, No Reflex, Crizal...), "custo" = o primeiro preço preenchido da esquerda para a direita. ' +
                     '"nome" = descrição como impressa, sem selos como "Novidade" ou "imperdível". "secao" = título da tabela acima da linha (ex.: LENTE ACABADA, LENTE SURFAÇADA) ou "". ' +
                     'Números com ponto decimal (ex.: 1021.90, 114.90; em reais). Ignore logos, telefones, endereços, redes sociais, slogans e linhas sem preço. Não invente produtos nem valores. ' +
                     'TABELA COMUM DE PREÇOS: "custo" = o PRIMEIRO preço preenchido da linha, da esquerda para a direita (ex.: coluna "Sem A.R."; se vazia, a próxima coluna com valor); sem_ar=0, com_ar=0, selo="". ' +
                     'PANFLETO DE OFERTA/CAMPANHA (tem nome de campanha, período de validade e/ou "oferta especial"): preencha "campanha":{"nome":"nome da campanha","inicio":"AAAA-MM-DD","fim":"AAAA-MM-DD","regulamento":"texto do regulamento, ex.: Oferta não cumulativa com outras promoções"} (use o ano impresso no período; "" se não houver) ' +
                     'e, em cada produto, "sem_ar" = preço da coluna "sem AR" (0 se não existir ou estiver vazia), "com_ar" = preço da coluna "com AR" (0 se não existir), "selo" = etiqueta ao lado do preço com AR (ex.: TRIO EASY CLEAN, AR PREMIUM) ou ""; "custo"=0. ' +
                     'TABELA DA TECH VANTAGENS/TECHNOPARK (colunas "VALOR", "AR PREMIUM", "TRIO EASY CLEAN", "AR MC LITE", "PRO COAT", "CRIZAL...", "NO REFLEX"): "sem_ar" = coluna VALOR; "com_ar" = o preço da coluna AR PREMIUM, ou TRIO EASY CLEAN, ou AR MC LITE (a que estiver preenchida) e "selo" = o nome dessa coluna (ex.: AR PREMIUM); ignore as colunas PRO COAT, CRIZAL e NO REFLEX; se só existir a coluna VALOR, use "custo". Se a linha tiver dois códigos separados por "/", use o primeiro. ' +
-                    'Laboratório: brasprecios = Braspreços/Braslab (C.O.); tech-vantagens = Tech Vantagens/Technopark/LabTechnopark; sygma = Sygma; visco = Visco; senão generico.';
+                    'Laboratório: brasprecios = Braspreços/Braslab/Braslab Club (marcas C.O., VisionDT e Essilor na mesma tabela; a coluna "Cód. Web" é o código); tech-vantagens = Tech Vantagens/Technopark/LabTechnopark; sygma = Sygma; visco = Visco; senão generico.';
                 let total, getImg;
                 if (opts.imagem) {
                     total = 1;
@@ -25564,7 +25846,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     const n = tp.filter(p => p.extra).length;
                     const txt = this._miaLabDetectado === 'natural-vision'
                         ? `Separar modelos e cores em produtos próprios <b>(+${n - tp.filter(p => p.soBase).length} produtos)</b>`
-                        : `Incluir também Pro Coat, Crizal e No Reflex <b>(+${n} produtos)</b>`;
+                        : (this._miaLabDetectado === 'brasprecios' ? `Incluir também as outras colunas de tratamento (Hiperclean, Crizal, Trio…) <b>(+${n} produtos)</b>` : `Incluir também Pro Coat, Crizal e No Reflex <b>(+${n} produtos)</b>`);
                     h += `<label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.85rem;cursor:pointer;"><input type="checkbox" ${this._miaIncluirOutros ? 'checked' : ''} onchange="Products.miaToggleExtras(this.checked)"> ${txt}</label>`;
                 }
                 const av = this._miaAvisos || [];
@@ -25606,6 +25888,8 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 <h4>${labInfo.icone} ${labInfo.nome}</h4>
                 ${this._miaCampanhaBanner()}
                 ${this._miaOpcoesHtml()}
+                <div style="margin:8px 0;"><button type="button" class="btn btn-secondary" onclick="Products.miaConferirComIA()">🤖 Conferir ponto a ponto com IA</button> <span style="font-size:.78rem;color:#4b5563;">compara código e preço de cada linha com a leitura da IA (não altera nada)</span></div>
+                <div id="miaConferenciaIA"></div>
                 <div class="mia-table-wrap"><table class="mia-table"><thead><tr>
                     <th>Status</th><th>Código</th><th>Produto</th><th>Categoria</th>
                     <th>Custo Anterior</th><th>Custo Novo</th><th>Preço Venda</th><th>Margem</th>
@@ -25615,10 +25899,10 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     const calc = this.miaCalcular(p.custo, p.laboratorio, p.categoria);
                     const custoAnt = p.custoAnterior !== undefined ? this.miaFormatMoney(p.custoAnterior) : '-';
                     const rowClass = p.status === 'novo' ? 'mia-novo' : 'mia-atualizado';
-                    const statusLabel = p.status === 'novo' ? '✨ Novo' : '🔄 Atualizado';
+                    const statusLabel = p.status === 'novo' ? '✨ Novo' : (p.soCategoria ? '🏷️ Só categoria' : '🔄 Atualizado');
                     html += `<tr class="${rowClass}">
                         <td>${statusLabel}</td><td><strong>${p.codigo}</strong></td><td>${p.nome}</td>
-                        <td><span class="mia-badge ${labInfo.cls}">${p.categoria}</span></td>
+                        <td><span class="mia-badge ${labInfo.cls}">${p.categoria}</span>${p.catAnterior ? `<div style="font-size:.7rem;color:#92400e;">era: ${Utils.sanitizeHTML(String(p.catAnterior))}</div>` : ''}</td>
                         <td>${custoAnt}</td><td><strong>${this.miaFormatMoney(p.custo)}</strong></td>
                         <td style="color:#10b981;font-weight:700;">${this.miaFormatMoney(calc.precoVenda)}</td>
                         <td>${calc.margem.toFixed(1)}%</td></tr>`;
@@ -25648,6 +25932,8 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
 
                 comp.atualizados.forEach(p => {
                     const prod = p.produtoExistente;
+                    if (p.categoria && p.categoria !== 'Lentes') prod.category = p.categoria;   // corrige categoria errada de importações antigas
+                    if (p.soCategoria) { prod.updated_at = agora; SupaSync.upsertProduto(prod); atualizadosCount++; return; }
                     const calc = this.miaCalcular(p.custo, p.laboratorio, p.categoria);
                     prod.costPrice = p.custo;
                     prod.price = parseFloat(calc.precoVenda.toFixed(2));
