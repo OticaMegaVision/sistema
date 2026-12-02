@@ -1,46 +1,107 @@
 // ═══════════════════════════════════════════════════════════════════════
-//  sw.js — Service Worker mínimo do ÓticaMegaVision Pro
-//  Objetivo ÚNICO: habilitar o Background Sync (sincronizar sozinho quando
-//  a internet voltar, mesmo com a aba fechada).
-//
-//  ⚠️ DE PROPÓSITO este arquivo NÃO faz cache de nenhum arquivo do sistema
-//  (nem index.html, nem imagens, nem nada). Um Service Worker "completo"
-//  poderia acelerar o carregamento offline, mas também traz o risco de
-//  ficar servindo uma versão ANTIGA do sistema pro usuário, mesmo depois
-//  de você publicar atualizações — exatamente o tipo de problema que você
-//  pediu pra evitar. Por isso, aqui ele fica só de olho no evento de
-//  sincronização e não interfere em mais nada.
+//  sw.js — Service Worker do ÓticaMegaVision Pro
+//  Funções:
+//   1) Guarda a "casca" do sistema (a página) no aparelho, para abrir
+//      mesmo sem internet. Com internet, sempre busca a versão nova.
+//   2) Guarda no aparelho as bibliotecas de visual e de PDF (CDN).
+//   3) Background Sync: sincroniza sozinho quando a internet volta.
+//  NUNCA guarda nem intercepta: nuvem (Supabase, Appwrite, Google Drive,
+//  OneDrive, Microsoft, WhatsApp) nem requisições que não sejam GET.
+//  Os dados continuam no IndexedDB do aparelho (não passam por aqui).
 // ═══════════════════════════════════════════════════════════════════════
 
+const VERSAO = 'v021220261041';                       // troque ao publicar (ou use o carimbo)
+const CACHE_CASCA = 'omv-casca-' + VERSAO;
+const CACHE_CDN   = 'omv-cdn-' + VERSAO;
+const TEMPO_REDE_MS = 4000;                // sem resposta em 4 s → usa a cópia
+const HOSTS_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
 self.addEventListener('install', (event) => {
-    // Ativa este SW imediatamente, sem esperar todas as abas fecharem.
     self.skipWaiting();
+    // Tenta guardar a casca já na instalação; se estiver offline, guarda na primeira abertura.
+    event.waitUntil(
+        caches.open(CACHE_CASCA)
+            .then((c) => c.add(self.registration.scope))
+            .catch(() => {})
+    );
 });
 
 self.addEventListener('activate', (event) => {
-    // Assume o controle das abas já abertas imediatamente.
-    event.waitUntil(self.clients.claim());
+    event.waitUntil((async () => {
+        const nomes = await caches.keys();
+        await Promise.all(nomes
+            .filter((n) => (n.startsWith('omv-casca-') && n !== CACHE_CASCA) ||
+                           (n.startsWith('omv-cdn-') && n !== CACHE_CDN))
+            .map((n) => caches.delete(n)));
+        await self.clients.claim();
+    })());
 });
 
-// Não interceptamos 'fetch' — ou seja, toda requisição (HTML, JS, imagens,
-// chamadas de API) continua indo direto pra rede/cache normal do navegador,
-// exatamente como se não houvesse Service Worker nenhum. Isso é proposital.
+function comTempo(promessa, ms) {
+    return new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('tempo esgotado')), ms);
+        promessa.then((r) => { clearTimeout(t); resolve(r); }, (e) => { clearTimeout(t); reject(e); });
+    });
+}
+
+// Página do sistema: com internet, busca a versão nova e guarda; sem internet, usa a guardada.
+async function paginaRedePrimeiro(req) {
+    const cache = await caches.open(CACHE_CASCA);
+    const chave = self.registration.scope;
+    try {
+        const res = await comTempo(fetch(req), TEMPO_REDE_MS);
+        if (res && res.ok && res.type === 'basic') {
+            cache.put(chave, res.clone()).catch(() => {});
+        }
+        return res;
+    } catch (e) {
+        const guardada = await cache.match(chave, { ignoreSearch: true });
+        if (guardada) return guardada;
+        return new Response(
+            '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+            '<body style="font-family:sans-serif;background:#1e1e2e;color:#fff;text-align:center;padding:40px">' +
+            '<h2>ÓticaMegaVision Pro</h2><p>Sem internet e ainda não há uma cópia do sistema neste aparelho.</p>' +
+            '<p>Conecte à internet e abra o sistema uma vez. Depois ele funciona sem internet.</p></body>',
+            { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        );
+    }
+}
+
+// Bibliotecas de visual/PDF: usa a guardada na hora e atualiza em segundo plano.
+async function cdnRapido(req) {
+    const cache = await caches.open(CACHE_CDN);
+    const guardada = await cache.match(req);
+    const rede = fetch(req).then((res) => {
+        if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {});
+        return res;
+    }).catch(() => null);
+    return guardada || (await rede) || Response.error();
+}
+
+self.addEventListener('fetch', (event) => {
+    const req = event.request;
+    if (req.method !== 'GET') return;                 // POST/PUT/DELETE: nunca tocar
+    const url = new URL(req.url);
+
+    // Página do próprio sistema (navegação) → rede primeiro, cópia se não houver rede
+    if (req.mode === 'navigate' && url.origin === self.location.origin) {
+        event.respondWith(paginaRedePrimeiro(req));
+        return;
+    }
+    // Bibliotecas externas de visual/PDF
+    if (HOSTS_CDN.includes(url.host)) {
+        event.respondWith(cdnRapido(req));
+        return;
+    }
+    // Todo o resto (nuvem, APIs, WhatsApp, imagens do sistema): não intercepta
+});
 
 // ── Background Sync ───────────────────────────────────────────────────
-// Disparado pelo navegador quando a conexão volta, mesmo com a aba fechada
-// (a página já chama reg.sync.register('sync-data') quando está offline,
-// dentro de LocalFirst._scheduleCloudSync() no index.html).
 self.addEventListener('sync', (event) => {
     if (event.tag === 'sync-data') {
         event.waitUntil(
-            // Avisa todas as abas abertas (se houver) para rodarem o
-            // LocalFirst.sync(). Se não houver nenhuma aba aberta no momento,
-            // a sincronização normal acontece assim que o usuário abrir o
-            // sistema de novo (comportamento que já existia antes).
             self.clients.matchAll({ includeUncontrolled: true }).then((clientList) => {
-                clientList.forEach((client) => {
-                    client.postMessage({ type: 'BACKGROUND_SYNC' });
-                });
+                clientList.forEach((client) => client.postMessage({ type: 'BACKGROUND_SYNC' }));
             })
         );
     }

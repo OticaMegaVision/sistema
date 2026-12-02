@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>291120261710</strong></span>
+                                    <span>versão <strong>021220261041</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -39367,8 +39367,15 @@ try {
             _syncHideBox(reset) {
                 const sel = document.getElementById('userProfile'), cb = document.getElementById('userHideValues');
                 if (!sel || !cb) return;
-                if (reset) cb.checked = false;
-                if (sel.value === 'viewer') { cb.checked = true; cb.disabled = true; } else { cb.disabled = false; }
+                if (reset) { cb.checked = false; cb.dataset.forcado = ''; }
+                if (sel.value === 'viewer') {
+                    cb.checked = true; cb.disabled = true; cb.dataset.forcado = '1';
+                } else {
+                    // Saiu de "Apenas Visualização": desmarca a caixa que ele tinha forçado
+                    if (cb.dataset.forcado === '1') cb.checked = false;
+                    cb.dataset.forcado = '';
+                    cb.disabled = false;
+                }
             },
 
             mfaRender(user) {
