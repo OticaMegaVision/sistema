@@ -9913,7 +9913,7 @@ body.dark-mode,
                             <div class="bkp-status-pill">
                                 <div id="syncBtnStatusIc" class="bkp-status-ic" style="background:#eaf8ee;color:#16a34a;"><i class="fas fa-cloud"></i></div>
                                 <div class="txt">
-                                    <b><span id="syncBtnStatusDot" class="bkp-dot" style="background:#16a34a;"></span>RxDB + Drive/OneDrive</b>
+                                    <b><span id="syncBtnStatusDot" class="bkp-dot" style="background:#16a34a;"></span>Armazenamento local + Drive/OneDrive</b>
                                     <span id="syncBtnStatusText">Último sync: <span id="syncBtnLastTime">—</span></span>
                                 </div>
                             </div>
@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>021220261648</strong></span>
+                                    <span>versão <strong>021220262054</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -10278,7 +10278,7 @@ body.dark-mode,
                             <!-- Cabeçalho -->
                             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:1.2rem;">
                                 <h4 style="margin:0;color:#3ecf8e;display:flex;align-items:center;gap:0.6rem;font-size:1rem;font-weight:700;">
-                                    <i class="fas fa-database"></i> Armazenamento Local — RxDB v17
+                                    <i class="fas fa-database"></i> Armazenamento Local — IndexedDB
                                     <span id="rxdbStatusDot" style="width:9px;height:9px;border-radius:50%;background:#3ecf8e;display:inline-block;animation:rxdbPulse 2s infinite;"></span>
                                 </h4>
                                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
@@ -12991,7 +12991,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             // silent=true: chamado por _applyCloudData — sem toasts, sem cloud push
             //   mas AINDA salva company/config no IDB para persistir logo e dados
             async rewriteAll(silent = false) {
-                if (!silent) Toast.show('💾 Re-gravando todos os dados no IndexedDB (RxDB v17)...', 'info', 3000);
+                if (!silent) Toast.show('💾 Re-gravando todos os dados no IndexedDB...', 'info', 3000);
                 const storeId = window._currentStore || 'barueri';
                 const now = new Date().toISOString();
                 let total = 0, erros = 0;
@@ -13041,7 +13041,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     this._resumeRealtime(storeId);
                 }
                 if (!silent) {
-                    if (erros === 0) Toast.show(`✅ ${total} registros salvos no IndexedDB (RxDB v17)!`, 'success', 4000);
+                    if (erros === 0) Toast.show(`✅ ${total} registros salvos no IndexedDB!`, 'success', 4000);
                     else Toast.show(`⚠️ ${total} salvos, ${erros} erros. Veja console.`, 'warning', 5000);
                 }
             },
@@ -13057,7 +13057,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                         req.onerror   = () => rej(req.error);
                     });
                     const opfsOk = !!(await OPFS.getRoot());
-                    Toast.show(`✅ RxDB v17 OK — ${count} documentos no IndexedDB${opfsOk ? ' + OPFS ativo' : ''}`, 'success');
+                    Toast.show(`✅ Armazenamento local OK — ${count} documentos no IndexedDB${opfsOk ? ' + OPFS ativo' : ''}`, 'success');
                 } catch(e) {
                     Toast.show('⚠️ Erro no IndexedDB: ' + e.message, 'warning');
                 }
