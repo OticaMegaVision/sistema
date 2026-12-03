@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>021220262054</strong></span>
+                                    <span>versão <strong>021220262104</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35596,7 +35596,7 @@ ${container.innerHTML}
       sessionStorage.removeItem('omv_atualizado');
       window.addEventListener('load', function() {
         setTimeout(function() {
-          if (window.Toast) Toast.show('✅ Sistema atualizado para a versão mais recente', 'success', 6000);
+          if (typeof Toast !== 'undefined') Toast.show('✅ Sistema atualizado para a versão mais recente', 'success', 6000);
         }, 1500);
       });
     }
