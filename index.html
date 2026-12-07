@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>021220262104</strong></span>
+                                    <span>versão <strong>071220262044</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -13107,6 +13107,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                 // a ela — nunca os da loja anterior.
                 state._contasManuais = null;
                 await this.sync('switch_store');
+                try { if (window.Access) Access.apply(); } catch (_a) {}
             },
 
             // ── wipeStore ─────────────────────────────────────────────────────
@@ -29430,6 +29431,7 @@ ${container.innerHTML}
                 document.getElementById('userForm').reset();
                 document.getElementById('userPassword').required = true;
                 document.getElementById('userConfirmPassword').required = true;
+                Usuarios._modesTmp = {};
                 Usuarios._renderStoreChecks([window._currentStore || 'barueri']);
                 try { Usuarios.mfaRender(null); Usuarios._syncHideBox(true); } catch(_m) {}
                 document.getElementById('userModal').classList.add('active');
@@ -29477,10 +29479,10 @@ ${container.innerHTML}
 
                 if (isEdit) {
                     const idx = users.findIndex(u => u.username === username);
-                    users[idx] = { ...users[idx], fullName, profile, status, stores, hideValues, _updatedAt: new Date().toISOString() };
+                    users[idx] = { ...users[idx], fullName, profile, status, stores, storeModes: Usuarios._storeModes(), hideValues, _updatedAt: new Date().toISOString() };
                     if (passwordHash) users[idx].passwordHash = passwordHash;
                 } else {
-                    users.push({ username, fullName, passwordHash, stores, profile, status, hideValues, lastAccess: 'Nunca', _updatedAt: new Date().toISOString() });
+                    users.push({ username, fullName, passwordHash, stores, storeModes: Usuarios._storeModes(), profile, status, hideValues, lastAccess: 'Nunca', _updatedAt: new Date().toISOString() });
                 }
 
                 await AuthSystem._saveUsers(users);
@@ -29505,6 +29507,7 @@ ${container.innerHTML}
                 document.getElementById('userName').value = user.username;
                 document.getElementById('userProfile').value = user.profile || 'seller';
                 document.getElementById('userStatus').value = user.status || 'active';
+                Usuarios._modesTmp = user.storeModes || {};
                 Usuarios._renderStoreChecks(user.stores || ['barueri']);
                 document.getElementById('userPassword').required = false;
                 document.getElementById('userConfirmPassword').required = false;
@@ -29540,9 +29543,23 @@ ${container.innerHTML}
                 const box = document.getElementById('userStoresBox');
                 if (!box) return;
                 const sel = Array.isArray(selected) ? selected : [];
+                const md = this._modesTmp || {};
                 box.innerHTML = Object.keys(StoreManager._lojas).map(id =>
-                    `<label style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;"><input type="checkbox" class="userStoreChk" value="${id}" ${sel.includes(id) ? 'checked' : ''}> ${Utils.sanitizeHTML(StoreManager._lojas[id].label)}</label>`
+                    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;">` +
+                    `<label style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;min-width:150px;"><input type="checkbox" class="userStoreChk" value="${id}" ${sel.includes(id) ? 'checked' : ''} onchange="this.parentNode.parentNode.querySelector('.userStoreMode').disabled=!this.checked"> ${Utils.sanitizeHTML(StoreManager._lojas[id].label)}</label>` +
+                    `<select class="userStoreMode" data-store="${id}" ${sel.includes(id) ? '' : 'disabled'} style="padding:4px 6px;border:1px solid #ccc;border-radius:8px;font-size:.85rem;">` +
+                    `<option value="edit" ${md[id] !== 'view' ? 'selected' : ''}>Editar</option>` +
+                    `<option value="view" ${md[id] === 'view' ? 'selected' : ''}>Só visualizar</option></select></div>`
                 ).join('');
+            },
+
+            _storeModes() {
+                const out = {};
+                document.querySelectorAll('#userStoresBox .userStoreChk:checked').forEach(el => {
+                    const sm = document.querySelector('#userStoresBox .userStoreMode[data-store="' + el.value + '"]');
+                    out[el.value] = (sm && sm.value === 'view') ? 'view' : 'edit';
+                });
+                return out;
             },
 
             _checkedStores() {
@@ -38490,7 +38507,13 @@ const Access = {
     _FIRST_ALLOWED: ['clients', 'sales', 'products', 'crm', 'services', 'suppliers'],
 
     _u() { return window._authUser || null; },
-    isReadOnly() { const u = this._u(); return !!u && u.profile === 'viewer'; },
+    isStoreReadOnly() {
+        const u = this._u();
+        if (!u || u.profile === 'admin') return false;
+        const cur = window._currentStore || 'barueri';
+        return !!(u.storeModes && u.storeModes[cur] === 'view');
+    },
+    isReadOnly() { const u = this._u(); return !!u && (u.profile === 'viewer' || this.isStoreReadOnly()); },
     hideValues() { const u = this._u(); return !!u && (u.profile === 'viewer' || u.hideValues === true); },
     isAdmin() { const u = this._u(); return !!u && u.profile === 'admin'; },
 
@@ -38686,6 +38709,19 @@ const Access = {
         document.body.classList.toggle('vr-nadmin', !this.isAdmin());
         const _oldBadge = document.getElementById('accessBadge'); if (_oldBadge) _oldBadge.remove(); // sem aviso na parte inferior
         if (ro || hv || !this.isAdmin()) this._installWrappers();
+        try {
+            let tb = document.getElementById('storeViewBanner');
+            const so = this.isStoreReadOnly() && !(this._u() && this._u().profile === 'viewer');
+            if (so) {
+                if (!tb) {
+                    tb = document.createElement('div');
+                    tb.id = 'storeViewBanner';
+                    tb.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99980;background:#fef3c7;color:#92400e;font-size:.78rem;font-weight:700;text-align:center;padding:4px 8px;border-bottom:1px solid #fcd34d;';
+                    document.body.appendChild(tb);
+                }
+                tb.textContent = '👁 Loja ' + ((window.StoreManager && StoreManager._lojas[window._currentStore]) ? StoreManager._lojas[window._currentStore].label : (window._currentStore || '')) + ': somente visualização';
+            } else if (tb) tb.remove();
+        } catch (e) {}
         try { Dashboard._restoreHideValues(); } catch (e) {}
         if (hv) this._startMasking();
         if (ro) this._startLocking(); else this._unlockAll();
@@ -39179,7 +39215,7 @@ const AuthSystem = {
             }
 
             // Login OK — define sessão
-            this._setSession({ username: user.username, fullName: user.fullName, profile: user.profile, stores: user.stores, hideValues: !!user.hideValues });
+            this._setSession({ username: user.username, fullName: user.fullName, profile: user.profile, stores: user.stores, storeModes: user.storeModes || {}, hideValues: !!user.hideValues });
 
             // Atualiza último acesso
             user.lastAccess = new Date().toLocaleString('pt-BR');
