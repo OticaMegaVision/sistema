@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262241</strong></span>
+                                    <span>versão <strong>071220262251</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35687,6 +35687,13 @@ ${container.innerHTML}
     .header-right             { display:flex !important; flex-direction:column !important; align-items:flex-end !important; gap:8px !important; }
     #storeRowWrap             { display:flex; align-items:center; gap:6px; }
     #pageGreeting             { text-align:right !important; margin-top:0 !important; }
+    /* Computador (aprovado): título pequeno no alto à esquerda; linha de baixo com cargo, sair, relógio, etiqueta e seletor; saudação embaixo à direita */
+    .header                  { flex-direction:column !important; align-items:stretch !important; }
+    .header-left             { width:100% !important; }
+    .header-left h1          { font-size:0.95rem !important; margin:0 !important; }
+    .header-right            { display:flex !important; flex-direction:row !important; flex-wrap:wrap !important; justify-content:flex-end !important; align-items:center !important; gap:8px !important; width:100% !important; }
+    #pageGreeting            { flex-basis:100% !important; }
+    #headerToolbar .datetime-widget .date { display:none !important; }
 </style>
 <!-- ═══ MOBILE OVERRIDE — aplicado por último ═══ -->
 <style>
