@@ -6662,7 +6662,6 @@ body.dark-mode,
                 <button class="menu-toggle no-print" id="menuToggle">☰</button>
                 <div class="header-left">
                     <h1 id="pageTitle">Dashboard</h1>
-                    <div id="pageGreeting" style="font-size:0.82rem;color:var(--gray);margin-top:2px;font-weight:500;"></div>
                 </div>
                 <div class="header-right">
                     <!-- Agrupamento visual (relógio + usuário logado) — só aparece no Dashboard -->
@@ -6688,6 +6687,8 @@ body.dark-mode,
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <!-- /SELETOR DE LOJA -->
+                    <!-- Saudação: abaixo do seletor de loja, à direita -->
+                    <div id="pageGreeting" style="font-size:0.82rem;color:var(--gray);margin-top:2px;text-align:right;font-weight:500;"></div>
                     <div class="backup-buttons">
                         <input type="file" id="importBackup" class="d-none" accept=".json" onchange="App.importBackup(event)" aria-hidden="true">
                     </div>
@@ -9942,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262233</strong></span>
+                                    <span>versão <strong>071220262241</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35685,6 +35686,7 @@ ${container.innerHTML}
     #pageSubtitle             { display:none !important; }
     .header-right             { display:flex !important; flex-direction:column !important; align-items:flex-end !important; gap:8px !important; }
     #storeRowWrap             { display:flex; align-items:center; gap:6px; }
+    #pageGreeting             { text-align:right !important; margin-top:0 !important; }
 </style>
 <!-- ═══ MOBILE OVERRIDE — aplicado por último ═══ -->
 <style>
@@ -35745,10 +35747,10 @@ ${container.innerHTML}
     #headerUserBadge .hu-name { display:none !important; }
     #headerUserBadge .hu-role { display:inline !important; }
     #headerToolbarDivider { display:none !important; }
-    #pageGreeting         { grid-column:2; grid-row:2; justify-self:end; text-align:right; margin:0 !important; }
-    #pageTitle            { grid-column:1; grid-row:3; margin:0 !important; }
+    #pageTitle            { grid-column:1; grid-row:2; margin:0 !important; }
     #storeRowWrap,
-    #storeSelectorWrap    { grid-column:2; grid-row:3; justify-self:end; }
+    #storeSelectorWrap    { grid-column:2; grid-row:2; justify-self:end; }
+    #pageGreeting         { grid-column:2; grid-row:3; justify-self:end; text-align:right; margin:0 !important; }
     #pageSubtitle         { display:none !important; }
     .backup-buttons       { display:none !important; }
 
