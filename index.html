@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262116</strong></span>
+                                    <span>versão <strong>071220262128</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35724,6 +35724,17 @@ ${container.innerHTML}
     .datetime-widget .date { font-size:.6rem !important; line-height:1.1 !important; }
     .backup-buttons       { display:none !important; }
     .header-left h1       { font-size:1rem !important; }
+
+    /* Título + loja na mesma linha (opção B aprovada): título à esquerda, loja e etiqueta à direita.
+       Usa grid no cabeçalho; o bloco da direita vira "transparente" para os itens irem para a grade. */
+    .header               { display:grid !important; grid-template-columns:minmax(0,1fr) auto !important; column-gap:8px !important; row-gap:6px !important; align-items:center !important; }
+    .header-right         { display:contents !important; }
+    .header-left          { grid-column:1; grid-row:1; }
+    #storeRowWrap,
+    #storeSelectorWrap    { grid-column:2; grid-row:1; justify-self:end; }
+    #headerToolbar        { grid-column:1 / -1; grid-row:2; }
+    #pageSubtitle         { grid-column:1 / -1; grid-row:3; justify-self:start; }
+    .backup-buttons       { display:none !important; }
 
     /* Grid 1 coluna */
     .nfe-main-grid        { grid-template-columns:1fr !important; }
