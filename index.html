@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262044</strong></span>
+                                    <span>versão <strong>071220262102</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -38710,17 +38710,19 @@ const Access = {
         const _oldBadge = document.getElementById('accessBadge'); if (_oldBadge) _oldBadge.remove(); // sem aviso na parte inferior
         if (ro || hv || !this.isAdmin()) this._installWrappers();
         try {
-            let tb = document.getElementById('storeViewBanner');
+            // Etiqueta ao lado do seletor de loja (dentro do cabeçalho, sem cobrir o logo)
+            let tag = document.getElementById('storeViewTag');
             const so = this.isStoreReadOnly() && !(this._u() && this._u().profile === 'viewer');
-            if (so) {
-                if (!tb) {
-                    tb = document.createElement('div');
-                    tb.id = 'storeViewBanner';
-                    tb.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99980;background:#fef3c7;color:#92400e;font-size:.78rem;font-weight:700;text-align:center;padding:4px 8px;border-bottom:1px solid #fcd34d;';
-                    document.body.appendChild(tb);
+            const wrap = document.getElementById('storeSelectorWrap');
+            if (so && wrap) {
+                if (!tag) {
+                    tag = document.createElement('span');
+                    tag.id = 'storeViewTag';
+                    tag.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:99px;padding:3px 9px;font-size:.7rem;font-weight:700;white-space:nowrap;margin-right:6px;';
+                    wrap.parentNode.insertBefore(tag, wrap);
                 }
-                tb.textContent = '👁 Loja ' + ((window.StoreManager && StoreManager._lojas[window._currentStore]) ? StoreManager._lojas[window._currentStore].label : (window._currentStore || '')) + ': somente visualização';
-            } else if (tb) tb.remove();
+                tag.textContent = '👁 Só visualização';
+            } else if (tag) tag.remove();
         } catch (e) {}
         try { Dashboard._restoreHideValues(); } catch (e) {}
         if (hv) this._startMasking();
