@@ -6657,9 +6657,9 @@ body.dark-mode,
         <!-- Main content -->
         <main class="main-content">
             <canvas id="mainIllusionCanvas" aria-hidden="true"></canvas>
-            <button class="menu-toggle no-print" id="menuToggle">☰</button>
             
             <header class="header no-print">
+                <button class="menu-toggle no-print" id="menuToggle">☰</button>
                 <div class="header-left">
                     <h1 id="pageTitle">Dashboard</h1>
                     <div id="pageGreeting" style="font-size:0.82rem;color:var(--gray);margin-top:2px;font-weight:500;"></div>
@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262128</strong></span>
+                                    <span>versão <strong>071220262140</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35725,15 +35725,20 @@ ${container.innerHTML}
     .backup-buttons       { display:none !important; }
     .header-left h1       { font-size:1rem !important; }
 
-    /* Título + loja na mesma linha (opção B aprovada): título à esquerda, loja e etiqueta à direita.
-       Usa grid no cabeçalho; o bloco da direita vira "transparente" para os itens irem para a grade. */
-    .header               { display:grid !important; grid-template-columns:minmax(0,1fr) auto !important; column-gap:8px !important; row-gap:6px !important; align-items:center !important; }
+    /* Cabeçalho em 3 linhas (aprovado):
+       1) ☰ + usuário/sair/relógio   2) Dashboard | seletor de loja   3) saudação | Loja */
+    .header               { display:grid !important; grid-template-columns:auto minmax(0,1fr) !important; column-gap:8px !important; row-gap:6px !important; align-items:center !important; margin-bottom:.75rem !important; }
+    #menuToggle           { display:inline-block !important; grid-column:1; grid-row:1; margin:0 !important; padding:8px 12px !important; }
     .header-right         { display:contents !important; }
-    .header-left          { grid-column:1; grid-row:1; }
+    .header-left          { display:contents !important; }
+    #headerToolbar        { grid-column:2; grid-row:1; justify-self:stretch; min-width:0; }
+    #headerToolbar .datetime-widget .date { display:none !important; }
+    #pageTitle            { grid-column:1 / 2; grid-row:2; margin:0 !important; }
     #storeRowWrap,
-    #storeSelectorWrap    { grid-column:2; grid-row:1; justify-self:end; }
-    #headerToolbar        { grid-column:1 / -1; grid-row:2; }
-    #pageSubtitle         { grid-column:1 / -1; grid-row:3; justify-self:start; }
+    #storeSelectorWrap    { grid-column:2; grid-row:2; justify-self:end; }
+    #pageGreeting         { grid-column:1; grid-row:3; margin:0 !important; }
+    #pageSubtitle         { grid-column:2; grid-row:3; justify-self:end; }
+    #headerToolbarDivider { display:none !important; }
     .backup-buttons       { display:none !important; }
 
     /* Grid 1 coluna */
