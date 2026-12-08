@@ -9942,7 +9942,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262140</strong></span>
+                                    <span>versão <strong>071220262220</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35726,19 +35726,21 @@ ${container.innerHTML}
     .header-left h1       { font-size:1rem !important; }
 
     /* Cabeçalho em 3 linhas (aprovado):
-       1) ☰ + usuário/sair/relógio   2) Dashboard | seletor de loja   3) saudação | Loja */
+       1) ☰ + cargo/sair/relógio   2) saudação à direita (abaixo do relógio)   3) Dashboard | seletor de loja */
     .header               { display:grid !important; grid-template-columns:auto minmax(0,1fr) !important; column-gap:8px !important; row-gap:6px !important; align-items:center !important; margin-bottom:.75rem !important; }
     #menuToggle           { display:inline-block !important; grid-column:1; grid-row:1; margin:0 !important; padding:8px 12px !important; }
     .header-right         { display:contents !important; }
     .header-left          { display:contents !important; }
     #headerToolbar        { grid-column:2; grid-row:1; justify-self:stretch; min-width:0; }
     #headerToolbar .datetime-widget .date { display:none !important; }
-    #pageTitle            { grid-column:1 / 2; grid-row:2; margin:0 !important; }
-    #storeRowWrap,
-    #storeSelectorWrap    { grid-column:2; grid-row:2; justify-self:end; }
-    #pageGreeting         { grid-column:1; grid-row:3; margin:0 !important; }
-    #pageSubtitle         { grid-column:2; grid-row:3; justify-self:end; }
+    #headerUserBadge .hu-name { display:none !important; }
+    #headerUserBadge .hu-role { display:inline !important; }
     #headerToolbarDivider { display:none !important; }
+    #pageGreeting         { grid-column:2; grid-row:2; justify-self:end; text-align:right; margin:0 !important; }
+    #pageTitle            { grid-column:1; grid-row:3; margin:0 !important; }
+    #storeRowWrap,
+    #storeSelectorWrap    { grid-column:2; grid-row:3; justify-self:end; }
+    #pageSubtitle         { display:none !important; }
     .backup-buttons       { display:none !important; }
 
     /* Grid 1 coluna */
@@ -39369,7 +39371,7 @@ const AuthSystem = {
         const el = document.getElementById('headerUserBadge');
         const divider = document.getElementById('headerToolbarDivider');
         if (!el || !session) return;
-        el.innerHTML = `<i class="fas fa-user-circle" style="margin-right:5px;"></i>${session.fullName}
+        el.innerHTML = `<i class="fas fa-user-circle" style="margin-right:5px;"></i><span class="hu-name">${session.fullName}</span><span class="hu-role" style="display:none;">${Usuarios.profileLabel(session.profile)}</span>
             <button onclick="AuthSystem.logout()" title="Sair"
               style="background:rgba(255,255,255,0.2);border:none;color:inherit;border-radius:5px;padding:2px 7px;margin-left:6px;cursor:pointer;font-size:0.75rem;">
               <i class="fas fa-sign-out-alt"></i>
