@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220260902</strong></span>
+                                    <span>versão <strong>101220260911</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -35711,6 +35711,13 @@ ${container.innerHTML}
     .header-right             { display:flex !important; flex-direction:column !important; align-items:flex-end !important; gap:8px !important; }
     #storeRowWrap             { display:flex; align-items:center; gap:6px; }
     #pageGreeting             { text-align:right !important; margin-top:0 !important; }
+    /* Cápsulas modernas (aprovado): usuário/sair e relógio com vidro, bolinha ativa e data */
+    #headerUserBadge { background:rgba(255,255,255,.75) !important; border:1px solid rgba(255,107,0,.18) !important; border-radius:14px !important; padding:6px 10px !important; backdrop-filter:blur(6px); }
+    #headerUserBadge .hu-role { color:#15803d !important; }
+    #headerToolbar .datetime-widget { background:linear-gradient(135deg,#fff,#fff4e8) !important; border:1px solid #fcd9b4 !important; border-radius:12px !important; padding:5px 12px 5px 8px !important; display:flex !important; align-items:center !important; gap:10px !important; }
+    #headerToolbar .datetime-widget::after { content:''; width:7px; height:7px; border-radius:50%; background:#16a34a; box-shadow:0 0 0 3px rgba(22,163,74,.2); flex:0 0 auto; order:3; }
+    #headerToolbar .datetime-widget .time { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-weight:800; color:#c2410c; }
+    #headerToolbar .datetime-widget .date { display:block !important; font-size:10px !important; color:#6b7280; white-space:nowrap; }
     /* Computador (aprovado): título pequeno no alto à esquerda; linha de baixo com cargo, sair, relógio, etiqueta e seletor; saudação embaixo à direita */
     .header                  { flex-direction:column !important; align-items:stretch !important; }
     .header-left             { width:100% !important; }
@@ -35776,7 +35783,8 @@ ${container.innerHTML}
     .header-right         { display:contents !important; }
     .header-left          { display:contents !important; }
     #headerToolbar        { grid-column:2; grid-row:1; justify-self:stretch; min-width:0; }
-    #headerToolbar .datetime-widget .date { display:none !important; }
+    #headerToolbar .datetime-widget .date { display:block !important; font-size:8.5px !important; line-height:1.1 !important; }
+    #headerToolbar .datetime-widget::after { width:6px; height:6px; }
     #headerUserBadge .hu-name { display:none !important; }
     #headerUserBadge .hu-role { display:inline !important; }
     #headerToolbarDivider { display:none !important; }
