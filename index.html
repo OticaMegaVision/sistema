@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220260927</strong></span>
+                                    <span>versão <strong>101220260946</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -16633,15 +16633,31 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             // Chamado pelo catch() de gdrivePush/onedrivePush/supabasePush quando
             // "silent" (push automático). Nunca interfere no push manual (botão),
             // que já mostra o erro direto pro usuário via Toast.
+            // Cor do indicador de sincronização (círculo com relógio no cabeçalho):
+            // verde = tudo enviado · laranja = alterações pendentes/enviando · vermelho = falha de envio
+            function _setSyncIndicator(state) {
+                const c = state === 'err' ? '#dc2626' : (state === 'pending' ? '#ea580c' : '#16a34a');
+                try { document.documentElement.style.setProperty('--sync-color', c); } catch(_e) {}
+                const ring = document.querySelector('#headerToolbar .clock-ring');
+                if (ring) ring.setAttribute('aria-label', state === 'err' ? 'Não sincronizado' : (state === 'pending' ? 'Sincronizando ou pendente' : 'Sincronizado'));
+            }
+            function _refreshSyncIndicator() {
+                let pending = false;
+                try { pending = !!localStorage.getItem(PENDING_PUSH_KEY); } catch(_e) {}
+                _setSyncIndicator(pending ? 'pending' : 'ok');
+            }
             function _markPendingPush() {
                 try { localStorage.setItem(PENDING_PUSH_KEY, JSON.stringify({ ts: Date.now(), store: window._currentStore || 'barueri' })); } catch(_e) {}
+                _setSyncIndicator('pending');
             }
             function _clearPendingPush() {
                 _retryAttempt = 0;
                 try { localStorage.removeItem(PENDING_PUSH_KEY); } catch(_e) {}
+                _setSyncIndicator('ok');
             }
             function _scheduleRetryPush() {
                 _markPendingPush();
+                _setSyncIndicator('err');
                 if (_retryAttempt >= RETRY_MAX_TRIES) {
                     // Não desiste para sempre — só para de tentar sozinho.
                     // O listener de 'online' (abaixo) e a próxima edição do
@@ -16673,6 +16689,8 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     } catch(_e) {}
                 });
             }
+
+            _refreshSyncIndicator(); // cor inicial conforme havia envio pendente ao abrir
 
             // ── Widget de sync em tempo real (canto inferior direito) ─────────
             let _rtWidget = null;
@@ -35725,7 +35743,9 @@ ${container.innerHTML}
     #headerUserBadge { background:rgba(255,255,255,.75) !important; border:1px solid rgba(255,107,0,.18) !important; border-radius:14px !important; padding:6px 10px !important; backdrop-filter:blur(6px); }
     #headerUserBadge .hu-role { color:#15803d !important; }
     #headerToolbar .datetime-widget { background:linear-gradient(135deg,#fff,#fff4e8) !important; border:1px solid #fcd9b4 !important; border-radius:12px !important; padding:5px 12px 5px 8px !important; display:flex !important; align-items:center !important; gap:10px !important; }
-    #headerToolbar .datetime-widget::after { content:''; width:7px; height:7px; border-radius:50%; background:#16a34a; box-shadow:0 0 0 3px rgba(22,163,74,.2); flex:0 0 auto; order:3; }
+    /* Indicador de sincronização: o próprio círculo com relógio muda de cor (verde/laranja/vermelho). Sem bolinha. */
+    #headerToolbar .clock-ring { background:conic-gradient(var(--sync-color, #16a34a) 0deg 360deg) !important; }
+    #headerToolbar .clock-ring i { color:var(--sync-color, #16a34a) !important; }
     #headerToolbar .datetime-widget .time { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-weight:800; color:#c2410c; }
     #headerToolbar .datetime-widget .date { display:block !important; font-size:10px !important; color:#6b7280; white-space:nowrap; }
     /* Computador (aprovado): título pequeno no alto à esquerda; linha de baixo com cargo, sair, relógio, etiqueta e seletor; saudação embaixo à direita */
@@ -35794,12 +35814,11 @@ ${container.innerHTML}
     .header-left          { display:contents !important; }
     #headerToolbar        { grid-column:2; grid-row:1; justify-self:stretch; min-width:0; }
     #headerToolbar .datetime-widget .date { display:block !important; font-size:8.5px !important; line-height:1.1 !important; }
-    #headerToolbar .datetime-widget::after { width:6px; height:6px; }
     /* Celular: sem sobreposição — o cargo tem espaço fixo; o relógio encolhe e a data quebra em linhas pequenas */
     #headerToolbar           { flex-wrap:nowrap !important; min-width:0 !important; gap:6px !important; }
     #headerUserBadge         { flex:0 0 auto !important; max-width:none !important; overflow:visible !important; }
     #headerToolbar .datetime-widget { flex:1 1 0 !important; min-width:0 !important; padding:4px 8px 4px 6px !important; gap:6px !important; }
-    #headerToolbar .clock-ring { display:none !important; }
+    #headerToolbar .clock-ring { display:flex !important; flex:0 0 22px !important; width:22px !important; height:22px !important; }
     #headerToolbar .datetime-widget .time { font-size:14px !important; }
     #headerToolbar .datetime-widget .date { font-size:9px !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; line-height:1.2 !important; }
     #headerUserBadge .hu-name { display:none !important; }
