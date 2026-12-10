@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>071220262309</strong></span>
+                                    <span>versão <strong>101220260902</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -17714,8 +17714,8 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
 
                     // WhatsApp cobrança — disponível para itens de venda com cliente
                     const hasWpp = c._readonly && c.parte && c.parte !== 'Cliente';
-                    const clientObj = clientsByName.get(c.parte);
-                    const phone = clientObj?.whatsapp || clientObj?.phone || '';
+                    const clientObj = this._clienteDaCobranca(c);
+                    const phone = this._telWpp(clientObj?.whatsapp || clientObj?.phone || '');
                     const wppBtn = (hasWpp && phone && !c.pago) ? `<button class="ci-action-btn wpp" title="Cobrar via WhatsApp"
                         onclick="ContasManager.enviarCobrancaWhatsApp('${c.id}')"><i class="fab fa-whatsapp"></i></button>` : '';
 
@@ -18657,11 +18657,30 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                 return { valor, mp, jp, dias, multa, jurosDia, jurosTotal, atualizado };
             },
 
+            // Telefone no formato do WhatsApp: só dígitos, sem 0 inicial, com 55 (Brasil) uma única vez
+            _telWpp(raw) {
+                let d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
+                if (!d) return '';
+                if (d.startsWith('55') && (d.length === 12 || d.length === 13)) return d;
+                if (d.length < 10) return ''; // número incompleto: não monta link errado
+                return '55' + d;
+            },
+            // Cliente da cobrança: pelo código da venda; se não achar, pelo nome (ignora maiúsculas e espaços)
+            _clienteDaCobranca(c) {
+                const cl = state.clients || [];
+                const venda = (state.sales || []).filter(sv => String(c.id || '').startsWith('venda_' + sv.id + '_'))
+                    .sort((a, b) => String(b.id).length - String(a.id).length)[0];
+                const porCodigo = venda ? cl.find(x => x.id === venda.clientId) : null;
+                if (porCodigo) return porCodigo;
+                const nomeNorm = String(c.parte || '').trim().replace(/\s+/g, ' ').toUpperCase();
+                return cl.find(x => String(x.name || '').trim().replace(/\s+/g, ' ').toUpperCase() === nomeNorm) || null;
+            },
+
             enviarCobrancaWhatsApp(itemId) {
                 const c = (this._itemCache || {})[itemId];
                 if (!c) { Toast.show('Item não encontrado','warning'); return; }
-                const clientObj = (state.clients||[]).find(cl => cl.name === c.parte);
-                const phone = (clientObj?.whatsapp || clientObj?.phone || '').replace(/\D/g,'');
+                const clientObj = this._clienteDaCobranca(c);
+                const phone = this._telWpp(clientObj?.whatsapp || clientObj?.phone || '');
                 if (!phone) { Toast.show('Cliente sem WhatsApp/telefone cadastrado','warning'); return; }
                 const emp  = state.company?.name || 'Ótica';
                 const tel  = state.company?.whatsapp || state.company?.phone || '';
@@ -18729,7 +18748,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             // Mensagem 1: QR Code (imagem) + informações da parcela (legenda)
             _cobrancaEtapa1(ctx, msg) {
                 ctx.pix = this._gerarPixCobranca(ctx);
-                const waUrl = (t) => `https://wa.me/55${ctx.phone}?text=${encodeURIComponent(t)}`;
+                const waUrl = (t) => `https://wa.me/${ctx.phone}?text=${encodeURIComponent(t)}`;
                 if (!ctx.pix) Toast.show('Chave Pix não cadastrada nas configurações — a cobrança irá só como texto','warning', 5000);
                 WppConfirm.show({
                     nome: ctx.nome, phone: ctx.phone,
@@ -18751,12 +18770,17 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                 if (btn) btn.onclick = async () => {
                     const ta = document.getElementById('wppConfirmEdit');
                     const texto = (ta ? ta.value.trim() : '') || msg;
+                    // Abre a aba já no clique (antes de qualquer espera), para o bloqueador não barrar
+                    const podeCompartilhar = ctx.pix.file && navigator.share && navigator.canShare && navigator.canShare({ files: [ctx.pix.file] });
+                    const aba = podeCompartilhar ? window.open('about:blank', '_blank') : null;
                     // Celular: compartilha QR + legenda juntos (imagem com texto, numa só mensagem)
                     if (ctx.pix.file && navigator.share && navigator.canShare && navigator.canShare({ files: [ctx.pix.file] })) {
                         try {
                             await navigator.share({ files: [ctx.pix.file], text: texto, title: 'Cobrança' });
+                            if (aba) { try { aba.close(); } catch (_c) {} }
                             WppConfirm.close(); avancar(); return;
                         } catch (e) {
+                            if (aba) { try { aba.close(); } catch (_c) {} }
                             if (e && e.name === 'AbortError') return; // cancelou: mantém a tela aberta
                         }
                     }
@@ -18767,7 +18791,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                         document.body.appendChild(a); a.click(); document.body.removeChild(a);
                         Toast.show('QR Code baixado — anexe a imagem junto da mensagem no WhatsApp','warning', 6000);
                     }
-                    window.open(waUrl(texto), '_blank');
+                    if (aba && !aba.closed) aba.location.href = waUrl(texto); else window.open(waUrl(texto), '_blank');
                     WppConfirm.close(); avancar();
                 };
             },
@@ -18779,7 +18803,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     nome: ctx.nome, phone: ctx.phone,
                     subtitle: 'Mensagem 2 de 2 — somente o Pix copia e cola',
                     msg: ctx.pix.payload,
-                    url: `https://wa.me/55${ctx.phone}?text=${encodeURIComponent(ctx.pix.payload)}`
+                    url: `https://wa.me/${ctx.phone}?text=${encodeURIComponent(ctx.pix.payload)}`
                 });
                 // Prévia em texto puro (o código tem "***", que a prévia trataria como negrito)
                 const pv = document.getElementById('wppConfirmPreview');
