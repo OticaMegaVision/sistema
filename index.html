@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220261002</strong></span>
+                                    <span>versão <strong>101220261012</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -18809,7 +18809,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                         document.body.appendChild(a); a.click(); document.body.removeChild(a);
                         Toast.show('QR Code baixado — anexe a imagem junto da mensagem no WhatsApp','warning', 6000);
                     }
-                    if (aba && !aba.closed) aba.location.href = waUrl(texto); else window.open(waUrl(texto), '_blank');
+                    if (aba && !aba.closed) aba.location.href = waUrl(texto); else _waOpen(ctx.phone, texto);
                     WppConfirm.close(); avancar();
                 };
             },
@@ -18971,6 +18971,13 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
         window.addEventListener('load', () => NotificationEngine.start());
 
         // ── Link do WhatsApp: no Android abre o WhatsApp Business (com fallback para wa.me); no PC mantém wa.me ──
+        window._waOpen = function(fullPhone, text) {
+            const url = window._waUrl(fullPhone, text);
+            if (!/Android/i.test(navigator.userAgent || '')) { window.open(url, '_blank'); return; }
+            const aba = window.open('about:blank', '_blank');
+            if (aba) { try { aba.location.href = url; return; } catch (_e) {} }
+            window.open(url, '_blank');
+        };
         window._waUrl = function(fullPhone, text) {
             const digits = String(fullPhone || '').replace(/\D/g, '');
             const t = text || '';
@@ -19045,7 +19052,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             send() {
                 const ta  = document.getElementById('wppConfirmEdit');
                 const msg = (ta ? ta.value.trim() : '') || this._msg;
-                window.open(`${_waUrl('55' + this._phone, msg)}`,'_blank');
+                _waOpen('55' + this._phone, msg);
                 const onSent = this._onSent;
                 this.close();
                 // Encadeia uma 2ª mensagem (ex.: código Pix isolado) quando configurado
@@ -28159,7 +28166,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const primeiro = lista[0];
                 const num = (primeiro.whatsapp || primeiro.phone || '').replace(/\D/g,'');
                 if (!num) { Toast.show('Primeiro cliente sem WhatsApp', 'warning'); return; }
-                window.open(`${_waUrl('55' + num, camp.msg(primeiro))}`, '_blank');
+                _waOpen('55' + num, camp.msg(primeiro));
                 Toast.show(`Abrindo WhatsApp para ${lista.length} cliente(s). Use a lista para os demais.`, 'info', 4000);
             },
 
@@ -33681,7 +33688,7 @@ ${container.innerHTML}
                 const encodedMessage = encodeURIComponent(message);
                 const whatsappUrl = _waUrl('55' + phone, message);
                 
-                window.open(whatsappUrl, '_blank');
+                _waOpen('55' + phone, message);
             },
 
             // ── WhatsApp: enviar receituário como texto formatado ──
@@ -38209,7 +38216,7 @@ window.ImportadorReceituario = ImportadorReceituario;
             const nome = el.dataset.nome, phone = el.dataset.phone, msg = decodeURIComponent(el.dataset.msg || '');
             const url = `${_waUrl('55' + phone, msg)}`;
             try { if (typeof WppConfirm !== 'undefined') return WppConfirm.show({ nome, phone, subtitle: 'Cobrança via WhatsApp', msg, url }); } catch (e) { console.warn('[Vision] WppConfirm:', e); }
-            window.open(url, '_blank');
+            _waOpen('55' + phone, msg);
         },
         copiarTexto(el) {
             const msg = decodeURIComponent(el.dataset.msg || '');
