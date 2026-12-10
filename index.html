@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220260911</strong></span>
+                                    <span>versão <strong>101220260927</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -21417,9 +21417,19 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
             updateDateTime() {
                 const now = new Date();
                 document.getElementById('currentTime').innerText = now.toLocaleTimeString('pt-BR');
-                document.getElementById('currentDate').innerText = now.toLocaleDateString('pt-BR', { 
-                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
-                });
+                const _curDate = document.getElementById('currentDate');
+                if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
+                    // Celular: data curta numa linha só (ex.: qui, 10 dez 2026)
+                    const sem = (t) => t.replace('.', '');
+                    const dia = now.toLocaleDateString('pt-BR', { day: '2-digit' });
+                    const mes = sem(now.toLocaleDateString('pt-BR', { month: 'short' }));
+                    const sem3 = sem(now.toLocaleDateString('pt-BR', { weekday: 'short' })).slice(0, 3);
+                    _curDate.innerText = `${sem3}, ${dia} ${mes} ${now.getFullYear()}`;
+                } else {
+                    _curDate.innerText = now.toLocaleDateString('pt-BR', {
+                        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+                    });
+                }
                 const greetingEl = document.getElementById('pageGreeting');
                 const titleEl = document.getElementById('pageTitle');
                 if (greetingEl) {
@@ -35785,6 +35795,13 @@ ${container.innerHTML}
     #headerToolbar        { grid-column:2; grid-row:1; justify-self:stretch; min-width:0; }
     #headerToolbar .datetime-widget .date { display:block !important; font-size:8.5px !important; line-height:1.1 !important; }
     #headerToolbar .datetime-widget::after { width:6px; height:6px; }
+    /* Celular: sem sobreposição — o cargo tem espaço fixo; o relógio encolhe e a data quebra em linhas pequenas */
+    #headerToolbar           { flex-wrap:nowrap !important; min-width:0 !important; gap:6px !important; }
+    #headerUserBadge         { flex:0 0 auto !important; max-width:none !important; overflow:visible !important; }
+    #headerToolbar .datetime-widget { flex:1 1 0 !important; min-width:0 !important; padding:4px 8px 4px 6px !important; gap:6px !important; }
+    #headerToolbar .clock-ring { display:none !important; }
+    #headerToolbar .datetime-widget .time { font-size:14px !important; }
+    #headerToolbar .datetime-widget .date { font-size:9px !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; line-height:1.2 !important; }
     #headerUserBadge .hu-name { display:none !important; }
     #headerUserBadge .hu-role { display:inline !important; }
     #headerToolbarDivider { display:none !important; }
