@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220260946</strong></span>
+                                    <span>versão <strong>101220261002</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -18766,7 +18766,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             // Mensagem 1: QR Code (imagem) + informações da parcela (legenda)
             _cobrancaEtapa1(ctx, msg) {
                 ctx.pix = this._gerarPixCobranca(ctx);
-                const waUrl = (t) => `https://wa.me/${ctx.phone}?text=${encodeURIComponent(t)}`;
+                const waUrl = (t) => `${_waUrl(ctx.phone, t)}`;
                 if (!ctx.pix) Toast.show('Chave Pix não cadastrada nas configurações — a cobrança irá só como texto','warning', 5000);
                 WppConfirm.show({
                     nome: ctx.nome, phone: ctx.phone,
@@ -18821,7 +18821,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     nome: ctx.nome, phone: ctx.phone,
                     subtitle: 'Mensagem 2 de 2 — somente o Pix copia e cola',
                     msg: ctx.pix.payload,
-                    url: `https://wa.me/${ctx.phone}?text=${encodeURIComponent(ctx.pix.payload)}`
+                    url: `${_waUrl(ctx.phone, ctx.pix.payload)}`
                 });
                 // Prévia em texto puro (o código tem "***", que a prévia trataria como negrito)
                 const pv = document.getElementById('wppConfirmPreview');
@@ -18970,6 +18970,16 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
         window.NotificationEngine = NotificationEngine;
         window.addEventListener('load', () => NotificationEngine.start());
 
+        // ── Link do WhatsApp: no Android abre o WhatsApp Business (com fallback para wa.me); no PC mantém wa.me ──
+        window._waUrl = function(fullPhone, text) {
+            const digits = String(fullPhone || '').replace(/\D/g, '');
+            const t = text || '';
+            const web = 'https://wa.me/' + digits + (t ? '?text=' + encodeURIComponent(t) : '');
+            if (!/Android/i.test(navigator.userAgent || '')) return web;
+            const qs = 'phone=' + digits + (t ? '&text=' + encodeURIComponent(t) : '');
+            return 'intent://send?' + qs + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+        };
+
         const WppConfirm = {
             _url: '', _msg: '', _phone: '', _onSent: null,
 
@@ -19017,7 +19027,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                 if (!ta) return;
                 this._msg = ta.value;
                 this._renderPreview(ta.value);
-                this._url = `https://wa.me/55${this._phone}?text=${encodeURIComponent(ta.value)}`;
+                this._url = `${_waUrl('55' + this._phone, ta.value)}`;
             },
 
             _renderPreview(msg) {
@@ -19035,7 +19045,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
             send() {
                 const ta  = document.getElementById('wppConfirmEdit');
                 const msg = (ta ? ta.value.trim() : '') || this._msg;
-                window.open(`https://wa.me/55${this._phone}?text=${encodeURIComponent(msg)}`,'_blank');
+                window.open(`${_waUrl('55' + this._phone, msg)}`,'_blank');
                 const onSent = this._onSent;
                 this.close();
                 // Encadeia uma 2ª mensagem (ex.: código Pix isolado) quando configurado
@@ -22128,7 +22138,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     phone:    phone,
                     subtitle: '🎂 Mensagem de Aniversário',
                     msg:      msg,
-                    url:      `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`
+                    url:      `${_waUrl('55' + phone, msg)}`
                 });
             },
 
@@ -22254,7 +22264,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     phone:    phone,
                     subtitle: `👓 Renovação de óculos — ${meses} meses`,
                     msg:      msg,
-                    url:      `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`
+                    url:      `${_waUrl('55' + phone, msg)}`
                 });
             },
 
@@ -27882,7 +27892,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     }
                     const phone = (cl) => {
                         const num = (cl.whatsapp || cl.phone || '').replace(/\D/g, '');
-                        return num ? `<a href="https://wa.me/55${num}" target="_blank" style="color:${col.cor};text-decoration:none;font-size:0.7rem;" title="Abrir WhatsApp">💬</a>` : '';
+                        return num ? `<a href="${_waUrl('55' + num, '')}" target="_blank" style="color:${col.cor};text-decoration:none;font-size:0.7rem;" title="Abrir WhatsApp">💬</a>` : '';
                     };
                     return `<div class="crm-funil-col" style="border-top:3px solid ${col.cor};">
                         <div class="crm-funil-col-header" style="color:${col.cor};border-color:${col.cor};">
@@ -28133,7 +28143,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         <span class="crm-badge ${tag.cls}">${tag.label}</span>
                         <span style="flex:1;font-weight:600;">${Utils.sanitizeHTML(c.name)}</span>
                         <span style="color:#aaa;min-width:120px;">${c.phone || c.whatsapp || '—'}</span>
-                        <a href="https://wa.me/55${num}?text=${encodeURIComponent(camp.msg(c))}" target="_blank"
+                        <a href="${_waUrl('55' + num, camp.msg(c))}" target="_blank"
                            class="btn btn-outline" style="font-size:0.78rem;padding:3px 10px;color:#25d366;border-color:#25d366;">
                            <i class="fab fa-whatsapp"></i> Enviar</a>
                     </div>`;
@@ -28149,7 +28159,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                 const primeiro = lista[0];
                 const num = (primeiro.whatsapp || primeiro.phone || '').replace(/\D/g,'');
                 if (!num) { Toast.show('Primeiro cliente sem WhatsApp', 'warning'); return; }
-                window.open(`https://wa.me/55${num}?text=${encodeURIComponent(camp.msg(primeiro))}`, '_blank');
+                window.open(`${_waUrl('55' + num, camp.msg(primeiro))}`, '_blank');
                 Toast.show(`Abrindo WhatsApp para ${lista.length} cliente(s). Use a lista para os demais.`, 'info', 4000);
             },
 
@@ -28199,7 +28209,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         <span class="crm-badge ${tag.cls}">${tag.label}</span>
                         <span style="flex:1;font-weight:600;">${Utils.sanitizeHTML(c.name)}</span>
                         <span style="color:#aaa;font-size:0.8rem;min-width:120px;">${c.phone || c.whatsapp || '—'}</span>
-                        <a href="https://wa.me/55${num}?text=${encodeURIComponent(texto)}" target="_blank"
+                        <a href="${_waUrl('55' + num, texto)}" target="_blank"
                            class="btn btn-outline" style="font-size:0.78rem;padding:3px 10px;color:#25d366;border-color:#25d366;">
                            <i class="fab fa-whatsapp"></i> Enviar</a>
                     </div>`;
@@ -31887,7 +31897,7 @@ ${container.innerHTML}
                 }
                 WppConfirm.show({ nome: client?.name || nome1, phone,
                     subtitle: `Mensagem única — QR + código Pix puro (${valorTxt})`, msg,
-                    url: `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}` });
+                    url: `${_waUrl('55' + phone, msg)}` });
             },
 
             // ── MODO DE PAGAMENTO (único) ────────────────────────────
@@ -33558,7 +33568,7 @@ ${container.innerHTML}
                     phone:    phone,
                     subtitle: `Status da OS ${sale.number}`,
                     msg:      msg,
-                    url:      `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`
+                    url:      `${_waUrl('55' + phone, msg)}`
                 });
             },
 
@@ -33617,7 +33627,7 @@ ${container.innerHTML}
                     .replace(/{{EMPRESA}}/g,    co.name||'')
                     .replace(/{{TELEFONE}}/g,   [co.phone,co.whatsapp].filter(Boolean).join(' | '));
                 WppConfirm.show({ nome:client.name, phone, subtitle:`Confirmação OS ${sale.number}`, msg,
-                    url:`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}` });
+                    url:`${_waUrl('55' + phone, msg)}` });
             },
 
             // ── WhatsApp: Lembrete de Retirada ──
@@ -33642,7 +33652,7 @@ ${container.innerHTML}
                     .replace(/{{ENDERECO}}/g,       end)
                     .replace(/{{TELEFONE}}/g,       [co.phone,co.whatsapp].filter(Boolean).join(' | '));
                 WppConfirm.show({ nome:client.name, phone, subtitle:`Retirada — OS ${sale.number}`, msg,
-                    url:`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}` });
+                    url:`${_waUrl('55' + phone, msg)}` });
             },
 
             sendWhatsApp() {
@@ -33669,7 +33679,7 @@ ${container.innerHTML}
                 message += `\n🔄 Qualquer dúvida estamos à disposição!`;
                 
                 const encodedMessage = encodeURIComponent(message);
-                const whatsappUrl = `https://wa.me/55${phone}?text=${encodedMessage}`;
+                const whatsappUrl = _waUrl('55' + phone, message);
                 
                 window.open(whatsappUrl, '_blank');
             },
@@ -33736,7 +33746,7 @@ ${container.innerHTML}
                     phone:    phone,
                     subtitle: 'Receituário Óptico',
                     msg:      msg,
-                    url:      `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`
+                    url:      `${_waUrl('55' + phone, msg)}`
                 });
             },
 
@@ -33781,7 +33791,7 @@ ${container.innerHTML}
                     phone:    phone,
                     subtitle: `Comprovante Parcela ${parcela.number}/${details.installments} — OS ${sale.number}`,
                     msg:      msg,
-                    url:      `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`
+                    url:      `${_waUrl('55' + phone, msg)}`
                 });
             },
 
@@ -38186,7 +38196,7 @@ window.ImportadorReceituario = ImportadorReceituario;
             if (r.ambiguo) return '<b>👤 Encontrei mais de um cliente</b> — diga o nome completo:<br>' + r.opcoes.map(o => '• ' + esc(o)).join('<br>');
             this._setCtx({ tipo: 'cobranca', cliente: this._clientePorNome(r.cliente) });
             if (r.sem_vencidas) return `✅ ${esc(r.cliente)} não tem nada vencido.`;
-            const url = r.telefone ? `https://wa.me/55${r.telefone}?text=${encodeURIComponent(r.mensagem)}` : '';
+            const url = r.telefone ? `${_waUrl('55' + r.telefone, r.mensagem)}` : '';
             const dados = `data-nome="${esc(r.cliente)}" data-phone="${esc(r.telefone)}" data-msg="${esc(encodeURIComponent(r.mensagem))}"`;
             const btn = 'border:none;border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer;margin:4px 6px 0 0;';
             return `<b>💬 Cobrança — ${esc(r.cliente)}</b><br>${r.qtd} item(ns) vencido(s) · <b>${brl(r.total)}</b> · até ${r.maior_atraso_dias} dia(s) de atraso<br>` +
@@ -38197,7 +38207,7 @@ window.ImportadorReceituario = ImportadorReceituario;
         },
         enviarCobranca(el) {
             const nome = el.dataset.nome, phone = el.dataset.phone, msg = decodeURIComponent(el.dataset.msg || '');
-            const url = `https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`;
+            const url = `${_waUrl('55' + phone, msg)}`;
             try { if (typeof WppConfirm !== 'undefined') return WppConfirm.show({ nome, phone, subtitle: 'Cobrança via WhatsApp', msg, url }); } catch (e) { console.warn('[Vision] WppConfirm:', e); }
             window.open(url, '_blank');
         },
