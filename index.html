@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220261012</strong></span>
+                                    <span>versão <strong>101220261023</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -18971,6 +18971,13 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
         window.addEventListener('load', () => NotificationEngine.start());
 
         // ── Link do WhatsApp: no Android abre o WhatsApp Business (com fallback para wa.me); no PC mantém wa.me ──
+        window._waLink = function(el, ev) {
+            if (!/Android/i.test(navigator.userAgent || '')) return; // PC: link normal
+            if (ev) ev.preventDefault();
+            const aba = window.open('about:blank', '_blank');
+            if (aba) { try { aba.location.href = el.href; return; } catch (_e) {} }
+            window.open(el.href, '_blank');
+        };
         window._waOpen = function(fullPhone, text) {
             const url = window._waUrl(fullPhone, text);
             if (!/Android/i.test(navigator.userAgent || '')) { window.open(url, '_blank'); return; }
@@ -27899,7 +27906,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                     }
                     const phone = (cl) => {
                         const num = (cl.whatsapp || cl.phone || '').replace(/\D/g, '');
-                        return num ? `<a href="${_waUrl('55' + num, '')}" target="_blank" style="color:${col.cor};text-decoration:none;font-size:0.7rem;" title="Abrir WhatsApp">💬</a>` : '';
+                        return num ? `<a onclick="_waLink(this, event)" href="${_waUrl('55' + num, '')}" target="_blank" style="color:${col.cor};text-decoration:none;font-size:0.7rem;" title="Abrir WhatsApp">💬</a>` : '';
                     };
                     return `<div class="crm-funil-col" style="border-top:3px solid ${col.cor};">
                         <div class="crm-funil-col-header" style="color:${col.cor};border-color:${col.cor};">
@@ -28150,7 +28157,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         <span class="crm-badge ${tag.cls}">${tag.label}</span>
                         <span style="flex:1;font-weight:600;">${Utils.sanitizeHTML(c.name)}</span>
                         <span style="color:#aaa;min-width:120px;">${c.phone || c.whatsapp || '—'}</span>
-                        <a href="${_waUrl('55' + num, camp.msg(c))}" target="_blank"
+                        <a onclick="_waLink(this, event)" href="${_waUrl('55' + num, camp.msg(c))}" target="_blank"
                            class="btn btn-outline" style="font-size:0.78rem;padding:3px 10px;color:#25d366;border-color:#25d366;">
                            <i class="fab fa-whatsapp"></i> Enviar</a>
                     </div>`;
@@ -28216,7 +28223,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
                         <span class="crm-badge ${tag.cls}">${tag.label}</span>
                         <span style="flex:1;font-weight:600;">${Utils.sanitizeHTML(c.name)}</span>
                         <span style="color:#aaa;font-size:0.8rem;min-width:120px;">${c.phone || c.whatsapp || '—'}</span>
-                        <a href="${_waUrl('55' + num, texto)}" target="_blank"
+                        <a onclick="_waLink(this, event)" href="${_waUrl('55' + num, texto)}" target="_blank"
                            class="btn btn-outline" style="font-size:0.78rem;padding:3px 10px;color:#25d366;border-color:#25d366;">
                            <i class="fab fa-whatsapp"></i> Enviar</a>
                     </div>`;
