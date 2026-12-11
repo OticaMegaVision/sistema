@@ -9943,7 +9943,7 @@ body.dark-mode,
                                 <div class="bkp-status-ic" style="background:#f3f0ff;color:#7c3aed;"><i class="fas fa-code-branch"></i></div>
                                 <div class="txt">
                                     <b>Versão do sistema</b>
-                                    <span>versão <strong>101220261023</strong></span>
+                                    <span>versão <strong>111220261201</strong></span>
                                 </div>
                             </div>
                         </div>
@@ -10946,7 +10946,7 @@ body.dark-mode,
                 <button id="wppConfirmSendBtn" style="flex:1;padding:9px 12px;background:#25d366;color:#fff;border:none;border-radius:8px;font-weight:700;font-size:0.85rem;cursor:pointer;min-width:130px;">
                     <i class="fab fa-whatsapp"></i> Abrir WhatsApp
                 </button>
-                <button onclick="WppConfirm.copiar()" style="padding:9px 13px;background:#f0fdf4;color:#25d366;border:1.5px solid #25d366;border-radius:8px;font-weight:700;font-size:0.82rem;cursor:pointer;" title="Copiar mensagem">
+                <button id="wppConfirmCopyBtn" onclick="WppConfirm.copiar()" style="padding:9px 13px;background:#f0fdf4;color:#25d366;border:1.5px solid #25d366;border-radius:8px;font-weight:700;font-size:0.82rem;cursor:pointer;" title="Copiar mensagem">
                     <i class="fas fa-copy"></i> Copiar
                 </button>
                 <button onclick="WppConfirm.close()" style="padding:9px 13px;background:#f3f4f6;color:#555;border:1px solid #d1d5db;border-radius:8px;font-weight:600;font-size:0.82rem;cursor:pointer;">
@@ -18717,7 +18717,9 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     : `⚠️ Após o vencimento: multa de ${pct(j.mp)}% + juros de ${pct(j.jp)}% ao dia.`;
 
                 const tpl = (typeof ConfigWpp !== 'undefined' ? ConfigWpp.get('cobranca') : '');
-                const msg = tpl
+                // em dia e sem texto de atraso: o modelo aprovado não mostra o aviso de multa
+                const base = (j.dias <= 0 && tpl.includes('Segue o lembrete da sua parcela')) ? tpl.replace('{{JUROS_RESUMO}}\n\n', '') : tpl;
+                const msg = base
                     .replace(/{{NOME}}/g,              nome1)
                     .replace(/{{DESCRICAO}}/g,         c.descricao||'—')
                     .replace(/{{PARCELA}}/g,           parcelaTxt)
@@ -18730,7 +18732,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     .replace(/{{TELEFONE}}/g,          tel)
                     || `Olá, *${nome1}*! 👋\n\n📋 *${c.descricao}*\n🔢 Parcela: *${parcelaTxt}*\n💰 *${this.fmt(c.valor)}*\n📅 Venc: *${vencLabel}*\n\n${jurosResumo}\n\n_${emp}_`;
 
-                const ctx = { nome: c.parte, phone, parcelaTxt, vencLabel, atualizado: j.atualizado, dias: j.dias };
+                const ctx = { nome: c.parte, phone, parcelaTxt, vencLabel, atualizado: j.atualizado, dias: j.dias, itemId };
                 this._cobrancaEtapa1(ctx, msg);
             },
 
@@ -18773,7 +18775,11 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     subtitle: ctx.pix ? 'Mensagem 1 de 2 — QR Code + informações da parcela' : 'Cobrança (sem QR Code)',
                     msg, url: waUrl(msg)
                 });
-                if (!ctx.pix) return;
+                this._telaAprovacao(ctx);
+                if (!ctx.pix) {
+                    document.getElementById('wppConfirmSendBtn').onclick = () => { this._registrarCobranca(ctx); WppConfirm.send(); };
+                    return;
+                }
                 const prev = document.getElementById('wppConfirmPreview');
                 if (prev && prev.parentNode) {
                     const img = document.createElement('img');
@@ -18793,7 +18799,7 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     if (celular && ctx.pix.file && navigator.share && navigator.canShare && navigator.canShare({ files: [ctx.pix.file] })) {
                         try {
                             await navigator.share({ files: [ctx.pix.file], text: texto });
-                            WppConfirm.close(); avancar(); return;
+                            this._registrarCobranca(ctx); WppConfirm.close(); avancar(); return;
                         } catch (e) {
                             if (e && e.name === 'AbortError') return;
                         }
@@ -18813,8 +18819,36 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                     } else baixar();
                     // no PC o texto vai junto do link; se colar o QR, apague o texto digitado e cole-o na legenda
                     _waOpen(ctx.phone, texto);
-                    WppConfirm.close(); avancar();
+                    this._registrarCobranca(ctx); WppConfirm.close(); avancar();
                 };
+            },
+
+            _ultimasCobrancas() {
+                try { return JSON.parse(localStorage.getItem('omv_ultima_cobranca')) || {}; } catch (e) { return {}; }
+            },
+            _registrarCobranca(ctx) {
+                try {
+                    const m = this._ultimasCobrancas(); m[ctx.itemId] = new Date().toISOString();
+                    localStorage.setItem('omv_ultima_cobranca', JSON.stringify(m));
+                } catch (e) { console.warn('[Cobrança] não registrou a data', e); }
+            },
+            _telaAprovacao(ctx) {
+                const sub = document.getElementById('wppConfirmSubtitle');
+                const ult = this._ultimasCobrancas()[ctx.itemId];
+                sub.textContent = 'Aprovar cobrança — ' + (ctx.pix ? 'Mensagem 1 de 2' : 'sem QR Code') +
+                    ' · Última cobrança: ' + (ult ? new Date(ult).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
+                document.getElementById('wppConfirmSendBtn').innerHTML = '<i class="fab fa-whatsapp"></i> Aprovar e enviar';
+                const cp = document.getElementById('wppConfirmCopyBtn');
+                if (cp) { cp.innerHTML = '<i class="fas fa-pen"></i> Editar texto'; cp.onclick = () => WppConfirm.showTab('edit'); }
+                const pane = document.getElementById('wppPanePreview');
+                if (ctx.pix && pane) {
+                    const box = document.createElement('div');
+                    box.className = 'wpp-cob-extra';
+                    box.style.cssText = 'background:#fff;color:#222;border-radius:10px;padding:8px 12px;margin-top:8px;font-size:0.75rem;word-break:break-all;max-height:80px;overflow:auto;';
+                    const t = document.createElement('b'); t.textContent = 'Mensagem 2 de 2';
+                    const c = document.createElement('div'); c.style.fontFamily = 'monospace'; c.textContent = ctx.pix.payload;
+                    box.append(t, c); pane.appendChild(box);
+                }
             },
 
             // Mensagem 2: somente o Pix copia e cola (fácil de copiar)
@@ -19018,6 +19052,10 @@ body.vr-nadmin .vr-admin-only { display:none !important; }
                 const tEl = document.getElementById('wppConfirmPreviewTime');
                 if (tEl) tEl.textContent = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
                 document.getElementById('wppConfirmSendBtn').onclick = () => this.send();
+                document.getElementById('wppConfirmSendBtn').innerHTML = '<i class="fab fa-whatsapp"></i> Abrir WhatsApp';
+                const cp = document.getElementById('wppConfirmCopyBtn');
+                if (cp) { cp.innerHTML = '<i class="fas fa-copy"></i> Copiar'; cp.onclick = () => this.copiar(); }
+                document.querySelectorAll('.wpp-cob-extra').forEach(e => e.remove());
                 this.showTab('preview');
                 document.getElementById('wppConfirmModal').classList.add('show');
             },
@@ -28244,7 +28282,7 @@ tbody tr td{border:1.5px solid #000;padding:2mm;text-align:center;font-weight:70
             statusPedido: "Olá *{{NOME}}*! 👋\n\nSegue a atualização do seu pedido:\n\n🏪 *{{EMPRESA}}*\n━━━━━━━━━━━━━━━━━━━━\n📋 *OS Nº:* {{OS}}\n📅 *Data da compra:* {{DATA_VENDA}}\n🚚 *Previsão de entrega:* {{PREVISAO}}\n\n🔄 *Status atual:*\n➡️ *{{STATUS}}*\n\n{{MSG_STATUS}}\n━━━━━━━━━━━━━━━━━━━━\nDúvidas? Fale conosco! 😊\n📞 {{TELEFONE}}",
             receituario: "👁️ *RECEITUÁRIO ÓPTICO*\n━━━━━━━━━━━━━━━━━━━━\n🏪 *{{EMPRESA}}*\n📍 {{ENDERECO}}\n📞 {{TELEFONE}}\n━━━━━━━━━━━━━━━━━━━━\n\n👤 *Paciente:* {{PACIENTE}}\n📅 *Data:* {{DATA}}\n\n*🔵 OLHO DIREITO (OD)*\n{{DADOS_OD}}\n\n*🔴 OLHO ESQUERDO (OE)*\n{{DADOS_OE}}\n\n{{DADOS_EXTRA}}\n━━━━━━━━━━━━━━━━━━━━\n_Documento gerado por {{EMPRESA}}_\n_Válido mediante assinatura do profissional._",
             comprovante: "✅ *COMPROVANTE DE PAGAMENTO*\n━━━━━━━━━━━━━━━━━━━━\n🏪 *{{EMPRESA}}*\n📍 {{ENDERECO}}\n━━━━━━━━━━━━━━━━━━━━\n\n👤 *Cliente:* {{NOME}}\n🆔 *CPF:* {{CPF}}\n\n📋 *OS Nº:* {{OS}}\n🔢 *Parcela:* {{PARCELA}}\n📅 *Vencimento:* {{VENCIMENTO}}\n📅 *Data Pagamento:* {{DATA_PAGAMENTO}}\n\n💵 *VALOR PAGO: {{VALOR}}*\n💳 *Forma:* {{FORMA_PAGAMENTO}}\n\n✅ *PAGAMENTO CONFIRMADO*\n\n━━━━━━━━━━━━━━━━━━━━\n📞 {{TELEFONE}}\n_Documento gerado por {{EMPRESA}}_",
-            cobranca: "Olá *{{NOME}}*! 👋\n\nSegue o Pix da sua parcela na *{{EMPRESA}}*:\n\n📋 *{{DESCRICAO}}*\n🔢 *Parcela:* {{PARCELA}}\n📅 *Vencimento:* {{VENCIMENTO}}\n💰 *Valor:* {{VALOR}}\n\n{{JUROS_RESUMO}}\n\n📲 Escaneie o QR Code ou use o *Pix copia e cola* na mensagem abaixo 👇",
+            cobranca: "Olá, *{{NOME}}*! Tudo bem?\n\nAqui é da *{{EMPRESA}}*. Segue o lembrete da sua parcela:\n\n🧾 *Parcela {{PARCELA}}*\n📅 Vencimento: *{{VENCIMENTO}}*\n💰 Valor: *{{VALOR}}*\n\n{{JUROS_RESUMO}}\n\nPara pagar, escaneie o QR Code ou use o Pix copia e cola enviado a seguir.\nSe já pagou, por favor desconsidere. Obrigado! 🤝",
             confirmacaoOS: "Olá *{{NOME}}*! 👋\n\n✅ Seu pedido foi registrado com sucesso na *{{EMPRESA}}*!\n\n━━━━━━━━━━━━━━━━━━━━\n📋 *OS Nº:* {{OS}}\n📅 *Data:* {{DATA_VENDA}}\n🚚 *Previsão de entrega:* {{PREVISAO}}\n💳 *Pagamento:* {{PAGAMENTO}}\n💰 *Total:* {{TOTAL}}\n━━━━━━━━━━━━━━━━━━━━\n\nAvisaremos quando estiver pronto! 👓\n\nQualquer dúvida estamos à disposição.\n📞 {{TELEFONE}}",
             lembreteRetirada: "Olá *{{NOME}}*! 👋\n\n🎉 *Seus óculos estão prontos para retirada!*\n\n━━━━━━━━━━━━━━━━━━━━\n🏪 *{{EMPRESA}}*\n📋 *OS Nº:* {{OS}}\n━━━━━━━━━━━━━━━━━━━━\n\n{{SALDO_RETIRADA}}\n\nVenha nos visitar, estamos aguardando você! 😊\n\n📍 {{ENDERECO}}\n📞 {{TELEFONE}}"
         };
